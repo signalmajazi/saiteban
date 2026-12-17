@@ -297,15 +297,20 @@
 		options = options || {};
 		var app = document.getElementById('app');
 		var route = parseHash();
+		// نام صفحه‌ای که واقعاً رندر شده را می‌گیریم؛ اگر کاربر سریع منو
+		// را عوض کند، هش ممکن است جلوتر از محتوای فعلی باشد.
+		var active = options.tab || route.name;
 
 		app.innerHTML =
 			(options.offline ? '<div class="offline-bar">حالت آفلاین — اتصال برقرار نیست</div>' : '') +
 			topBar(options) +
 			'<main class="page" id="page">' + inner + '</main>' +
-			tabBar(route.name);
+			tabBar(active);
 	};
 
 	/* ---------- رندر ---------- */
+
+	App.renderSeq = App.renderSeq || 0;
 
 	async function render() {
 		if (App.locked) {
@@ -317,8 +322,13 @@
 			return;
 		}
 
+		var seq = ++App.renderSeq;
 		var route = parseHash();
 		var page = App.pages[route.name] || App.pages.dashboard;
+
+		function stale() {
+			return seq !== App.renderSeq || App.locked;
+		}
 
 		// صفحه داشبورد خودش نشست را همراه داده می‌آورد؛ درخواست /me اضافه
 		// فقط یک رفت‌وبرگشت کامل به سایت اضافه می‌کند و باز شدن اپ را کند می‌کند.
@@ -326,24 +336,35 @@
 			try {
 				App.session = await API.get('/me');
 			} catch (error) {
+				if (stale()) {
+					return;
+				}
 				handleLost(error);
+				return;
+			}
+			if (stale()) {
 				return;
 			}
 		}
 
 		if (!page) {
-			App.shell(UI.empty('🧭', 'این بخش وجود ندارد.'), {});
+			App.shell(UI.empty('🧭', 'این بخش وجود ندارد.'), { tab: route.name });
 			return;
 		}
 
 		try {
 			var result = await page(route);
+			// مسیر عوض شده: نتیجه این رندر قدیمی است و نباید صفحه را عوض کند.
+			if (stale()) {
+				return;
+			}
 			var html = typeof result === 'string' ? result : result.html;
 
 			App.shell(html, {
 				title: (result && result.title) || 'سایت‌بان',
 				back: !!(result && result.back),
-				offline: !navigator.onLine
+				offline: !navigator.onLine,
+				tab: route.name
 			});
 
 			// محتوای تازه بلافاصله از بالای صفحه دیده شود، حتی پیش از
@@ -354,6 +375,9 @@
 				result.mount(document.getElementById('page'), route);
 			}
 		} catch (error) {
+			if (stale()) {
+				return;
+			}
 			if (error.status === 401) {
 				handleLost(error);
 				return;
@@ -362,7 +386,7 @@
 			App.shell(
 				'<div class="notice warn">' + UI.esc(error.message || 'خطای نامشخص') + '</div>' +
 				'<button class="btn btn-primary btn-block" data-action="refresh">تلاش دوباره</button>',
-				{ back: route.name !== 'dashboard' }
+				{ back: route.name !== 'dashboard', tab: route.name }
 			);
 		}
 
