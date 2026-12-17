@@ -78,6 +78,20 @@ class SB_Settings {
 	}
 
 	/**
+	 * ترجیحات اعلان.
+	 *
+	 * @return array
+	 */
+	public static function notification_prefs() {
+		$prefs = (array) self::get( 'notification_prefs', array() );
+		return array(
+			'comment_new'      => ! empty( $prefs['comment_new'] ) ? 1 : 0,
+			'update_available' => ! empty( $prefs['update_available'] ) ? 1 : 0,
+			'connection_error' => ! empty( $prefs['connection_error'] ) ? 1 : 0,
+		);
+	}
+
+	/**
 	 * نصب پیش‌فرض‌ها فقط اگر موجود نبود.
 	 */
 	public static function install_defaults() {

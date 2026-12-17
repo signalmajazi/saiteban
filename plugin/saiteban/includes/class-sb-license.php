@@ -47,10 +47,15 @@ class SB_License {
 			'message'            => $saved['message'] ?? '',
 			'plan'               => $saved['plan'] ?? '',
 			'last_check'         => (int) ( $saved['last_check'] ?? 0 ),
+			'last_check_at'      => ! empty( $saved['last_check'] ) ? gmdate( 'c', (int) $saved['last_check'] ) : '',
 			'valid'              => self::is_valid(),
+			'expired'            => 'expired' === ( $saved['status'] ?? '' ),
 			'demo'               => ! empty( $saved['demo'] ),
 			'enforced'           => ! empty( $saved['enforced'] ),
 			'blocking'           => self::is_blocking(),
+			'max_devices'        => (int) SB_Settings::get( 'max_devices', 3 ),
+			'devices_used'       => SB_Auth::active_device_count(),
+			'purchase_url'       => (string) SB_Settings::get( 'purchase_url', 'https://zhaket.com/' ),
 		);
 
 		if ( ! $token ) {

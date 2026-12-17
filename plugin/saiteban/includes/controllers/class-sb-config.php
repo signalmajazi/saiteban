@@ -59,6 +59,9 @@ class SB_Config {
 				'demo'     => ! empty( SB_Settings::get( 'license' )['demo'] ),
 				'enforced' => ! empty( SB_Settings::get( 'license' )['enforced'] ),
 			),
+			'max_devices'        => (int) SB_Settings::get( 'max_devices', 3 ),
+			'purchase_url'       => (string) SB_Settings::get( 'purchase_url', 'https://zhaket.com/' ),
+			'notification_prefs' => SB_Settings::notification_prefs(),
 		);
 
 		return rest_ensure_response( $payload );
@@ -145,6 +148,23 @@ class SB_Config {
 
 		if ( $request->has_param( 'max_upload_mb' ) ) {
 			$update['max_upload_mb'] = max( 1, min( 128, (int) $request->get_param( 'max_upload_mb' ) ) );
+		}
+
+		if ( $request->has_param( 'max_devices' ) ) {
+			$update['max_devices'] = max( 1, min( 50, (int) $request->get_param( 'max_devices' ) ) );
+		}
+
+		if ( $request->has_param( 'purchase_url' ) ) {
+			$update['purchase_url'] = esc_url_raw( (string) $request->get_param( 'purchase_url' ) );
+		}
+
+		$prefs = $request->get_param( 'notification_prefs' );
+		if ( is_array( $prefs ) ) {
+			$update['notification_prefs'] = array(
+				'comment_new'      => ! empty( $prefs['comment_new'] ) ? 1 : 0,
+				'update_available' => ! empty( $prefs['update_available'] ) ? 1 : 0,
+				'connection_error' => ! empty( $prefs['connection_error'] ) ? 1 : 0,
+			);
 		}
 
 		if ( $request->has_param( 'license_demo' ) ) {
@@ -279,5 +299,105 @@ class SB_Config {
 		}
 
 		return rest_ensure_response( array( 'ok' => true, 'items' => SB_Auth::list_devices() ) );
+	}
+
+	/**
+	 * تغییر نام دستگاه.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function rename_device( $request ) {
+		$id   = (int) $request->get_param( 'id' );
+		$name = (string) $request->get_param( 'name' );
+
+		if ( '' === trim( $name ) ) {
+			return SB_Auth::error( 'sb_no_name', 'نام دستگاه را بنویسید.', 400 );
+		}
+
+		if ( ! SB_Auth::rename_device( $id, $name ) ) {
+			return SB_Auth::error( 'sb_failed', 'تغییر نام دستگاه ممکن نشد.', 400 );
+		}
+
+		return rest_ensure_response( array( 'ok' => true, 'items' => SB_Auth::list_devices() ) );
+	}
+
+	/**
+	 * وضعیت لایسنس.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response
+	 */
+	public static function license_status( $request ) {
+		return rest_ensure_response( SB_License::status() );
+	}
+
+	/**
+	 * بررسی مجدد لایسنس با سرویس.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response
+	 */
+	public static function license_recheck( $request ) {
+		SB_License::recheck();
+
+		return rest_ensure_response(
+			array(
+				'ok'      => true,
+				'license' => SB_License::status(),
+			)
+		);
+	}
+
+	/**
+	 * ذخیره ترجیحات اعلان.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response
+	 */
+	public static function save_notification_prefs( $request ) {
+		$prefs = $request->get_param( 'prefs' );
+		if ( ! is_array( $prefs ) ) {
+			$prefs = $request->get_params();
+		}
+
+		SB_Settings::set(
+			array(
+				'notification_prefs' => array(
+					'comment_new'      => ! empty( $prefs['comment_new'] ) ? 1 : 0,
+					'update_available' => ! empty( $prefs['update_available'] ) ? 1 : 0,
+					'connection_error' => ! empty( $prefs['connection_error'] ) ? 1 : 0,
+				),
+			)
+		);
+
+		return rest_ensure_response(
+			array(
+				'ok'    => true,
+				'prefs' => SB_Settings::notification_prefs(),
+			)
+		);
+	}
+
+	/**
+	 * خروج از همه دستگاه‌ها (به‌جز دستگاه فعلی).
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response
+	 */
+	public static function logout_all( $request ) {
+		$current = SB_REST::device( $request );
+		$keep    = ! empty( $request->get_param( 'keep_current' ) ) && isset( $current['id'] ) ? (int) $current['id'] : 0;
+
+		$count = SB_Auth::revoke_all_devices( $keep );
+
+		return rest_ensure_response(
+			array(
+				'ok'      => true,
+				'count'   => $count,
+				'message' => sprintf( 'از %d دستگاه دیگر خارج شد.', $count ),
+				'items'   => SB_Auth::list_devices(),
+			)
+		);
 	}
 }

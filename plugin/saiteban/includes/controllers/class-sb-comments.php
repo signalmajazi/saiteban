@@ -200,6 +200,151 @@ class SB_Comments {
 	}
 
 	/**
+	 * ویرایش متن و مشخصات دیدگاه.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function edit( $request ) {
+		$id      = (int) $request->get_param( 'id' );
+		$comment = get_comment( $id );
+
+		if ( ! $comment ) {
+			return SB_Auth::error( 'sb_not_found', 'دیدگاه یافت نشد.', 404 );
+		}
+
+		if ( ! current_user_can( 'moderate_comments' ) ) {
+			return SB_Auth::error( 'sb_forbidden', 'اجازه ویرایش دیدگاه را ندارید.', 403 );
+		}
+
+		$data = array( 'comment_ID' => $id );
+
+		$content = $request->get_param( 'content' );
+		if ( null !== $content ) {
+			$content = trim( (string) $content );
+			if ( '' === $content ) {
+				return SB_Auth::error( 'sb_empty', 'متن دیدگاه خالی است.', 400 );
+			}
+			$data['comment_content'] = wp_kses_post( $content );
+		}
+
+		$author = $request->get_param( 'author' );
+		if ( null !== $author ) {
+			$data['comment_author'] = sanitize_text_field( (string) $author );
+		}
+
+		$email = $request->get_param( 'email' );
+		if ( null !== $email ) {
+			$email = sanitize_email( (string) $email );
+			if ( '' !== $email && ! is_email( $email ) ) {
+				return SB_Auth::error( 'sb_bad_email', 'ایمیل معتبر نیست.', 400 );
+			}
+			$data['comment_author_email'] = $email;
+		}
+
+		$status = $request->get_param( 'status' );
+		if ( null !== $status && '' !== $status ) {
+			$map = array(
+				'approve' => 1,
+				'approved' => 1,
+				'hold'    => 0,
+				'pending' => 0,
+				'spam'    => 'spam',
+				'trash'   => 'trash',
+			);
+			if ( ! isset( $map[ $status ] ) ) {
+				return SB_Auth::error( 'sb_bad_status', 'وضعیت دیدگاه معتبر نیست.', 400 );
+			}
+			$data['comment_approved'] = $map[ $status ];
+		}
+
+		$result = wp_update_comment( $data, true );
+
+		if ( is_wp_error( $result ) ) {
+			return SB_Auth::error( 'sb_failed', $result->get_error_message(), 400 );
+		}
+
+		SB_Activity::log( 'comment_edited', 'comment', $id, 'دیدگاه ویرایش شد' );
+
+		return rest_ensure_response(
+			array(
+				'ok'      => true,
+				'comment' => self::shape( get_comment( $id ) ),
+				'counts'  => self::counts_data(),
+			)
+		);
+	}
+
+	/**
+	 * عملیات دسته‌ای روی دیدگاه‌ها.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function bulk( $request ) {
+		if ( ! current_user_can( 'moderate_comments' ) ) {
+			return SB_Auth::error( 'sb_forbidden', 'اجازه مدیریت دیدگاه‌ها را ندارید.', 403 );
+		}
+
+		$action = (string) $request->get_param( 'action' );
+		$ids    = $request->get_param( 'ids' );
+
+		if ( is_string( $ids ) ) {
+			$ids = array_values( array_filter( array_map( 'intval', explode( ',', $ids ) ) ) );
+		}
+
+		if ( ! is_array( $ids ) || empty( $ids ) ) {
+			return SB_Auth::error( 'sb_no_ids', 'دیدگاهی انتخاب نشده است.', 400 );
+		}
+
+		$map = array(
+			'approve'   => 'approve',
+			'unapprove' => 'hold',
+			'spam'      => 'spam',
+			'trash'     => 'trash',
+			'restore'   => 'approve',
+		);
+
+		if ( ! in_array( $action, array_merge( array_keys( $map ), array( 'delete' ) ), true ) ) {
+			return SB_Auth::error( 'sb_bad_action', 'عملیات نامعتبر است.', 400 );
+		}
+
+		$done   = 0;
+		$failed = 0;
+
+		foreach ( array_slice( array_map( 'intval', $ids ), 0, 100 ) as $id ) {
+			if ( ! get_comment( $id ) ) {
+				$failed++;
+				continue;
+			}
+
+			if ( 'delete' === $action ) {
+				$result = wp_delete_comment( $id, true );
+			} else {
+				$result = wp_set_comment_status( $id, $map[ $action ] );
+			}
+
+			if ( $result ) {
+				$done++;
+			} else {
+				$failed++;
+			}
+		}
+
+		SB_Activity::log( 'comment_bulk', 'comment', 0, 'عملیات دسته‌ای دیدگاه‌ها: ' . $action . ' (' . $done . ' موفق)' );
+
+		return rest_ensure_response(
+			array(
+				'ok'      => $failed === 0,
+				'done'    => $done,
+				'failed'  => $failed,
+				'counts'  => self::counts_data(),
+				'message' => $done . ' دیدگاه پردازش شد' . ( $failed ? ' و ' . $failed . ' ناموفق بود.' : '.' ),
+			)
+		);
+	}
+
+	/**
 	 * شکل خروجی دیدگاه.
 	 *
 	 * @param WP_Comment $comment دیدگاه.

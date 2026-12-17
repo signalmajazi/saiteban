@@ -40,6 +40,37 @@ class SB_REST {
 			)
 		);
 
+		register_rest_route(
+			SAITEBAN_REST_NS,
+			'/login/password',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'login_password' ),
+				'permission_callback' => $public,
+			)
+		);
+
+		register_rest_route(
+			SAITEBAN_REST_NS,
+			'/login/app-password',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'login_app_password' ),
+				'permission_callback' => $public,
+			)
+		);
+
+		// دانلود امن پشتیبان با لینک امضاشده (بدون هدر احراز هویت).
+		register_rest_route(
+			SAITEBAN_REST_NS,
+			'/backup/file',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( 'SB_Health', 'serve_backup' ),
+				'permission_callback' => $public,
+			)
+		);
+
 		$routes = array(
 			// نشست.
 			array( 'GET', '/me', array( __CLASS__, 'me' ), 'read' ),
@@ -52,13 +83,17 @@ class SB_REST {
 			array( 'POST', '/posts', array( 'SB_Content', 'store' ), 'write', 'content' ),
 			array( 'PUT', '/posts/(?P<id>\d+)', array( 'SB_Content', 'update' ), 'write', 'content' ),
 			array( 'DELETE', '/posts/(?P<id>\d+)', array( 'SB_Content', 'destroy' ), 'write', 'content' ),
+			array( 'POST', '/posts/bulk', array( 'SB_Content', 'bulk' ), 'write', 'content' ),
 			array( 'POST', '/posts/(?P<id>\d+)/restore', array( 'SB_Content', 'restore' ), 'write', 'content' ),
+			array( 'POST', '/posts/(?P<id>\d+)/duplicate', array( 'SB_Content', 'duplicate' ), 'write', 'content' ),
+			array( 'GET', '/posts/export', array( 'SB_Content', 'export_csv' ), 'read', 'content' ),
 			array( 'GET', '/posts/(?P<id>\d+)/revisions', array( 'SB_Content', 'revisions' ), 'read', 'content' ),
 			array( 'POST', '/posts/(?P<id>\d+)/revisions/(?P<revision>\d+)/restore', array( 'SB_Content', 'restore_revision' ), 'write', 'content' ),
 			array( 'GET', '/terms', array( 'SB_Content', 'terms' ), 'read', 'content' ),
 			array( 'GET', '/types', array( 'SB_Content', 'types' ), 'read', 'content' ),
 			array( 'GET', '/taxonomies', array( 'SB_Content', 'taxonomies' ), 'read', 'content' ),
 			array( 'POST', '/terms', array( 'SB_Content', 'create_term' ), 'write', 'content' ),
+			array( 'PUT', '/terms/(?P<term>\d+)', array( 'SB_Content', 'update_term' ), 'write', 'content' ),
 			array( 'DELETE', '/terms/(?P<term>\d+)', array( 'SB_Content', 'delete_term' ), 'write', 'content' ),
 			array( 'GET', '/fields', array( 'SB_Content', 'fields' ), 'read', 'content' ),
 			array( 'GET', '/page-options', array( 'SB_Content', 'page_options' ), 'read', 'content' ),
@@ -66,25 +101,35 @@ class SB_REST {
 			// رسانه.
 			array( 'GET', '/media', array( 'SB_Media', 'index' ), 'read', 'media' ),
 			array( 'POST', '/media', array( 'SB_Media', 'store' ), 'write', 'media' ),
+			array( 'POST', '/media/bulk', array( 'SB_Media', 'bulk' ), 'write', 'media' ),
+			array( 'GET', '/media/(?P<id>\d+)', array( 'SB_Media', 'show' ), 'read', 'media' ),
 			array( 'DELETE', '/media/(?P<id>\d+)', array( 'SB_Media', 'destroy' ), 'write', 'media' ),
 			array( 'POST', '/media/(?P<id>\d+)/edit', array( 'SB_Media', 'edit' ), 'write', 'media' ),
+			array( 'POST', '/media/(?P<id>\d+)/update', array( 'SB_Media', 'update' ), 'write', 'media' ),
 
 			// دیدگاه‌ها.
 			array( 'GET', '/comments', array( 'SB_Comments', 'index' ), 'read', 'comments' ),
 			array( 'GET', '/comments/counts', array( 'SB_Comments', 'counts' ), 'read', 'comments' ),
+			array( 'POST', '/comments/bulk', array( 'SB_Comments', 'bulk' ), 'write', 'comments' ),
 			array( 'POST', '/comments/(?P<id>\d+)/moderate', array( 'SB_Comments', 'moderate' ), 'write', 'comments' ),
 			array( 'POST', '/comments/(?P<id>\d+)/reply', array( 'SB_Comments', 'reply' ), 'write', 'comments' ),
+			array( 'POST', '/comments/(?P<id>\d+)/edit', array( 'SB_Comments', 'edit' ), 'write', 'comments' ),
 
 			// سلامت و امنیت.
 			array( 'GET', '/health', array( 'SB_Health', 'index' ), 'read', 'health' ),
 			array( 'GET', '/health/updates', array( 'SB_Health', 'updates' ), 'read', 'health' ),
 			array( 'POST', '/health/updates/apply', array( 'SB_Health', 'apply_update' ), 'admin', 'health' ),
+			array( 'POST', '/health/updates/bulk', array( 'SB_Health', 'bulk_update' ), 'admin', 'health' ),
 			array( 'POST', '/health/cache/clear', array( 'SB_Health', 'clear_cache' ), 'admin', 'health' ),
 			array( 'POST', '/health/maintenance', array( 'SB_Health', 'maintenance' ), 'admin', 'health' ),
 			array( 'GET', '/health/activity', array( 'SB_Health', 'activity' ), 'admin', 'health' ),
 			array( 'GET', '/health/logins', array( 'SB_Health', 'logins' ), 'admin', 'health' ),
 			array( 'POST', '/health/logins/block', array( 'SB_Health', 'block_ip' ), 'admin', 'health' ),
 			array( 'GET', '/health/backups', array( 'SB_Health', 'backups' ), 'admin', 'health' ),
+			array( 'POST', '/health/backups', array( 'SB_Health', 'db_backup' ), 'admin', 'health' ),
+			array( 'POST', '/health/backups/restore', array( 'SB_Health', 'restore_backup' ), 'admin', 'health' ),
+			array( 'POST', '/health/backups/delete', array( 'SB_Health', 'delete_backup' ), 'admin', 'health' ),
+			array( 'POST', '/health/backups/link', array( 'SB_Health', 'backup_link' ), 'admin', 'health' ),
 
 			// کاربران.
 			array( 'GET', '/users', array( 'SB_Users', 'index' ), 'admin', 'users' ),
@@ -112,13 +157,21 @@ class SB_REST {
 			array( 'POST', '/plugins/deactivate', array( 'SB_Plugins', 'deactivate' ), 'admin', 'plugins' ),
 			array( 'POST', '/plugins/delete', array( 'SB_Plugins', 'destroy' ), 'admin', 'plugins' ),
 			array( 'GET', '/plugins/search', array( 'SB_Plugins', 'search' ), 'admin', 'plugins' ),
+			array( 'GET', '/plugins/details', array( 'SB_Plugins', 'details' ), 'admin', 'plugins' ),
 			array( 'POST', '/plugins/install', array( 'SB_Plugins', 'install' ), 'admin', 'plugins' ),
 			array( 'POST', '/plugins/upload', array( 'SB_Plugins', 'upload' ), 'admin', 'plugins' ),
+			array( 'POST', '/plugins/update', array( 'SB_Plugins', 'update' ), 'admin', 'plugins' ),
+			array( 'POST', '/plugins/bulk', array( 'SB_Plugins', 'bulk' ), 'admin', 'plugins' ),
 
 			// سایت، قالب و تنظیمات عمومی.
 			array( 'GET', '/site', array( 'SB_Site', 'overview' ), 'read', 'site' ),
 			array( 'GET', '/site/themes', array( 'SB_Site', 'themes' ), 'admin', 'site' ),
 			array( 'POST', '/site/themes/activate', array( 'SB_Site', 'activate_theme' ), 'admin', 'site' ),
+			array( 'POST', '/site/themes/delete', array( 'SB_Site', 'delete_theme' ), 'admin', 'site' ),
+			array( 'POST', '/site/themes/update', array( 'SB_Site', 'update_themes' ), 'admin', 'site' ),
+			array( 'GET', '/site/themes/search', array( 'SB_Site', 'search_themes' ), 'admin', 'site' ),
+			array( 'GET', '/site/themes/details', array( 'SB_Site', 'theme_details' ), 'admin', 'site' ),
+			array( 'POST', '/site/themes/install', array( 'SB_Site', 'install_theme' ), 'admin', 'site' ),
 			array( 'GET', '/site/settings', array( 'SB_Site', 'settings' ), 'admin', 'site' ),
 			array( 'PUT', '/site/settings', array( 'SB_Site', 'save_settings' ), 'admin', 'site' ),
 			array( 'GET', '/site/logs', array( 'SB_Site', 'logs' ), 'admin', 'site' ),
@@ -130,10 +183,15 @@ class SB_REST {
 			array( 'GET', '/config', array( 'SB_Config', 'show' ), 'read' ),
 			array( 'PUT', '/config', array( 'SB_Config', 'save' ), 'admin' ),
 			array( 'POST', '/config/test-telegram', array( 'SB_Config', 'test_telegram' ), 'admin' ),
+			array( 'PUT', '/config/notification-prefs', array( 'SB_Config', 'save_notification_prefs' ), 'read' ),
+			array( 'POST', '/config/logout-all', array( 'SB_Config', 'logout_all' ), 'admin' ),
 			array( 'POST', '/license/activate', array( 'SB_Config', 'activate_license' ), 'admin' ),
+			array( 'GET', '/license/status', array( 'SB_Config', 'license_status' ), 'read' ),
+			array( 'POST', '/license/recheck', array( 'SB_Config', 'license_recheck' ), 'admin' ),
 			array( 'GET', '/devices', array( 'SB_Config', 'devices' ), 'admin' ),
 			array( 'POST', '/devices', array( 'SB_Config', 'create_pair_code' ), 'admin' ),
 			array( 'POST', '/devices/(?P<id>\d+)/revoke', array( 'SB_Config', 'revoke_device' ), 'admin' ),
+			array( 'POST', '/devices/(?P<id>\d+)/rename', array( 'SB_Config', 'rename_device' ), 'admin' ),
 
 			// منوها و ویجت‌ها.
 			array( 'GET', '/menus', array( 'SB_Menus', 'menus' ), 'read', 'site' ),
@@ -384,11 +442,66 @@ class SB_REST {
 	public static function ping() {
 		return rest_ensure_response(
 			array(
-				'ok'      => true,
-				'plugin'  => 'saiteban',
-				'version' => SAITEBAN_VERSION,
+				'ok'        => true,
+				'plugin'    => 'saiteban',
+				'version'   => SAITEBAN_VERSION,
+				'site'      => wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ),
+				'url'       => home_url( '/' ),
+				'https'     => is_ssl(),
+				'app_pass'  => function_exists( 'wp_is_application_passwords_available' ) && wp_is_application_passwords_available(),
 			)
 		);
+	}
+
+	/**
+	 * ورود با نام کاربری و رمز وردپرس (ساخت دستگاه).
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function login_password( $request ) {
+		$result = SB_Auth::login_password(
+			array(
+				'login'    => (string) $request->get_param( 'login' ),
+				'password' => (string) $request->get_param( 'password' ),
+				'scope'    => (string) $request->get_param( 'scope' ),
+				'device'   => array(
+					'name'     => (string) $request->get_param( 'device_name' ),
+					'platform' => (string) $request->get_param( 'platform' ),
+				),
+			)
+		);
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		return rest_ensure_response( $result );
+	}
+
+	/**
+	 * ورود با Application Password وردپرس (ساخت دستگاه).
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function login_app_password( $request ) {
+		$result = SB_Auth::login_app_password(
+			array(
+				'login'    => (string) $request->get_param( 'login' ),
+				'password' => (string) $request->get_param( 'password' ),
+				'device'   => array(
+					'name'     => (string) $request->get_param( 'device_name' ),
+					'platform' => (string) $request->get_param( 'platform' ),
+				),
+			)
+		);
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		return rest_ensure_response( $result );
 	}
 
 	/**

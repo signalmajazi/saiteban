@@ -428,6 +428,274 @@ class SB_Plugins {
 	}
 
 	/**
+	 * فهرست فایل‌های افزونه از پارامترهای درخواست (تکی یا دسته‌ای).
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return string[]
+	 */
+	private static function files_param( $request ) {
+		$raw = $request->get_param( 'files' );
+
+		if ( is_string( $raw ) ) {
+			$raw = array_values( array_filter( array_map( 'trim', explode( ',', $raw ) ) ) );
+		}
+
+		if ( ! is_array( $raw ) || empty( $raw ) ) {
+			$raw = array( $request->get_param( 'file' ) );
+		}
+
+		$files = array();
+
+		foreach ( $raw as $file ) {
+			$valid = self::valid_file( (string) $file );
+			if ( '' !== $valid && ! in_array( $valid, $files, true ) ) {
+				$files[] = $valid;
+			}
+		}
+
+		return $files;
+	}
+
+	/**
+	 * به‌روزرسانی یک یا چند افزونه.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function update( $request ) {
+		self::load();
+		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+
+		if ( ! current_user_can( 'update_plugins' ) ) {
+			return SB_Auth::error( 'sb_forbidden', 'اجازه به‌روزرسانی افزونه را ندارید.', 403 );
+		}
+
+		$files = self::files_param( $request );
+
+		if ( empty( $files ) ) {
+			return SB_Auth::error( 'sb_no_files', 'افزونه‌ای انتخاب نشده است.', 400 );
+		}
+
+		// فهرست بروزرسانی‌های موجود را تازه کن.
+		wp_update_plugins();
+		$transient = get_site_transient( 'update_plugins' );
+		$available = ( $transient && ! empty( $transient->response ) ) ? $transient->response : array();
+
+		$results = array();
+
+		foreach ( $files as $file ) {
+			if ( ! file_exists( WP_PLUGIN_DIR . '/' . $file ) ) {
+				$results[] = array( 'file' => $file, 'ok' => false, 'message' => 'افزونه پیدا نشد.' );
+				continue;
+			}
+
+			if ( ! isset( $available[ $file ] ) ) {
+				$results[] = array( 'file' => $file, 'ok' => false, 'message' => 'نسخه جدیدی برای این افزونه نیست.' );
+				continue;
+			}
+
+			$skin     = new Automatic_Upgrader_Skin();
+			$upgrader = new Plugin_Upgrader( $skin );
+			$result   = $upgrader->upgrade( $file );
+
+			if ( is_wp_error( $result ) ) {
+				$results[] = array( 'file' => $file, 'ok' => false, 'message' => $result->get_error_message() );
+			} elseif ( true !== $result ) {
+				$messages  = $skin->get_upgrade_messages();
+				$text      = trim( implode( ' ', array_map( 'wp_strip_all_tags', (array) $messages ) ) );
+				$results[] = array( 'file' => $file, 'ok' => false, 'message' => $text ? $text : 'به‌روزرسانی انجام نشد.' );
+			} else {
+				SB_Activity::log( 'plugin_updated', 'plugin', 0, 'افزونه به‌روزرسانی شد: ' . $file );
+				$results[] = array( 'file' => $file, 'ok' => true, 'message' => 'به‌روزرسانی شد.' );
+			}
+		}
+
+		wp_clean_plugins_cache( false );
+		wp_update_plugins();
+
+		$done    = count( array_filter( $results, static function ( $row ) { return $row['ok']; } ) );
+		$failed  = count( $results ) - $done;
+
+		return rest_ensure_response(
+			array(
+				'ok'      => $failed === 0,
+				'results' => $results,
+				'updated' => $done,
+				'failed'  => $failed,
+				'message' => $done . ' افزونه به‌روزرسانی شد' . ( $failed ? ' و ' . $failed . ' ناموفق بود.' : '.' ),
+			)
+		);
+	}
+
+	/**
+	 * عملیات دسته‌ای: فعال‌سازی، غیرفعال‌سازی یا حذف.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function bulk( $request ) {
+		self::load();
+
+		$action = (string) $request->get_param( 'action' );
+		$files  = self::files_param( $request );
+
+		if ( ! in_array( $action, array( 'activate', 'deactivate', 'delete' ), true ) ) {
+			return SB_Auth::error( 'sb_bad_action', 'عملیات نامعتبر است.', 400 );
+		}
+
+		if ( empty( $files ) ) {
+			return SB_Auth::error( 'sb_no_files', 'افزونه‌ای انتخاب نشده است.', 400 );
+		}
+
+		$results = array();
+
+		foreach ( $files as $file ) {
+			if ( ! file_exists( WP_PLUGIN_DIR . '/' . $file ) ) {
+				$results[] = array( 'file' => $file, 'ok' => false, 'message' => 'افزونه پیدا نشد.' );
+				continue;
+			}
+
+			if ( self::SELF_BASENAME === $file && 'activate' !== $action ) {
+				$results[] = array( 'file' => $file, 'ok' => false, 'message' => 'افزونه سایت‌بان را نمی‌توان از داخل خودش غیرفعال یا حذف کرد.' );
+				continue;
+			}
+
+			if ( 'activate' === $action ) {
+				if ( ! current_user_can( 'activate_plugins' ) ) {
+					$results[] = array( 'file' => $file, 'ok' => false, 'message' => 'اجازه فعال‌سازی ندارید.' );
+					continue;
+				}
+				$result = activate_plugin( $file, '', false, true );
+				if ( is_wp_error( $result ) ) {
+					$results[] = array( 'file' => $file, 'ok' => false, 'message' => $result->get_error_message() );
+				} else {
+					$results[] = array( 'file' => $file, 'ok' => true, 'message' => 'فعال شد.' );
+				}
+			} elseif ( 'deactivate' === $action ) {
+				if ( ! current_user_can( 'activate_plugins' ) ) {
+					$results[] = array( 'file' => $file, 'ok' => false, 'message' => 'اجازه غیرفعال‌سازی ندارید.' );
+					continue;
+				}
+				deactivate_plugins( array( $file ), true );
+				$results[] = array( 'file' => $file, 'ok' => true, 'message' => 'غیرفعال شد.' );
+			} else {
+				if ( is_plugin_active( $file ) ) {
+					$results[] = array( 'file' => $file, 'ok' => false, 'message' => 'اول افزونه را غیرفعال کنید، بعد حذف.' );
+					continue;
+				}
+				if ( ! current_user_can( 'delete_plugins' ) ) {
+					$results[] = array( 'file' => $file, 'ok' => false, 'message' => 'اجازه حذف ندارید.' );
+					continue;
+				}
+				$result = delete_plugins( array( $file ) );
+				if ( is_wp_error( $result ) ) {
+					$results[] = array( 'file' => $file, 'ok' => false, 'message' => $result->get_error_message() );
+				} else {
+					$results[] = array( 'file' => $file, 'ok' => true, 'message' => 'حذف شد.' );
+				}
+			}
+		}
+
+		$done   = count( array_filter( $results, static function ( $row ) { return $row['ok']; } ) );
+		$failed = count( $results ) - $done;
+
+		SB_Activity::log( 'plugin_bulk', 'plugin', 0, 'عملیات دسته‌ای افزونه‌ها: ' . $action . ' (' . $done . ' موفق، ' . $failed . ' ناموفق)' );
+
+		return rest_ensure_response(
+			array(
+				'ok'      => $failed === 0,
+				'results' => $results,
+				'done'    => $done,
+				'failed'  => $failed,
+				'message' => $done . ' مورد انجام شد' . ( $failed ? ' و ' . $failed . ' ناموفق بود.' : '.' ),
+			)
+		);
+	}
+
+	/**
+	 * جزئیات یک افزونه نصب‌شده از مخزن (توضیح، تغییرات، نسخه‌ها).
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function details( $request ) {
+		self::load();
+		require_once ABSPATH . 'wp-admin/includes/plugin-install.php';
+
+		$file = self::valid_file( (string) $request->get_param( 'file' ) );
+		$slug = strtolower( (string) $request->get_param( 'slug' ) );
+
+		if ( '' === $file && '' === $slug ) {
+			return SB_Auth::error( 'sb_not_found', 'افزونه مشخص نشده است.', 400 );
+		}
+
+		if ( '' === $slug && '' !== $file ) {
+			$slug = dirname( $file ) === '.' ? basename( $file, '.php' ) : dirname( $file );
+		}
+
+		if ( ! preg_match( '/^[a-z0-9][a-z0-9-]{0,70}$/', $slug ) ) {
+			return SB_Auth::error( 'sb_bad_slug', 'نامک افزونه معتبر نیست.', 400 );
+		}
+
+		$info = plugins_api(
+			'plugin_information',
+			array(
+				'slug'   => $slug,
+				'fields' => array(
+					'sections'        => true,
+					'short_description' => true,
+					'description'     => true,
+					'icons'           => true,
+					'banners'         => true,
+					'active_installs' => true,
+					'versions'        => true,
+					'requires'        => true,
+					'requires_php'    => true,
+					'rating'          => true,
+				),
+			)
+		);
+
+		if ( is_wp_error( $info ) ) {
+			return SB_Auth::error( 'sb_catalog_unavailable', 'اطلاعات افزونه از مخزن وردپرس خوانده نشد: ' . $info->get_error_message(), 400 );
+		}
+
+		$sections = array();
+
+		if ( isset( $info->sections ) && is_array( $info->sections ) ) {
+			foreach ( $info->sections as $key => $value ) {
+				$sections[ $key ] = wp_kses_post( wpautop( (string) $value ) );
+			}
+		}
+
+		$update = get_site_transient( 'update_plugins' );
+		$has_update = ( $update && ! empty( $update->response ) && '' !== $file && isset( $update->response[ $file ] ) );
+
+		return rest_ensure_response(
+			array(
+				'slug'           => $slug,
+				'file'           => $file,
+				'name'           => isset( $info->name ) ? wp_strip_all_tags( $info->name ) : $slug,
+				'author'         => isset( $info->author ) ? wp_strip_all_tags( $info->author ) : '',
+				'homepage'       => isset( $info->homepage ) ? esc_url_raw( (string) $info->homepage ) : '',
+				'version'        => isset( $info->version ) ? (string) $info->version : '',
+				'installed'      => isset( $info->installed ) ? (string) $info->installed : '',
+				'new_version'    => $has_update ? (string) $update->response[ $file ]->new_version : '',
+				'requires'       => isset( $info->requires ) ? (string) $info->requires : '',
+				'requires_php'   => isset( $info->requires_php ) ? (string) $info->requires_php : '',
+				'tested'         => isset( $info->tested ) ? (string) $info->tested : '',
+				'last_updated'   => isset( $info->last_updated ) ? (string) $info->last_updated : '',
+				'rating'         => isset( $info->rating ) ? (float) $info->rating : 0,
+				'num_ratings'    => isset( $info->num_ratings ) ? (int) $info->num_ratings : 0,
+				'active_installs'=> isset( $info->active_installs ) ? (int) $info->active_installs : 0,
+				'icon'           => isset( $info->icons['1x'] ) ? esc_url_raw( (string) $info->icons['1x'] ) : '',
+				'banner'         => isset( $info->banners['low'] ) ? esc_url_raw( (string) $info->banners['low'] ) : ( isset( $info->banners['high'] ) ? esc_url_raw( (string) $info->banners['high'] ) : '' ),
+				'sections'       => $sections,
+			)
+		);
+	}
+
+	/**
 	 * دریافت لینک دانلود افزونه از مخزن.
 	 *
 	 * @param string $slug نامک.

@@ -158,6 +158,337 @@ class SB_Site {
 	}
 
 	/**
+	 * بارگذاری توابع مدیریت قالب.
+	 */
+	private static function load_theme_libs() {
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		require_once ABSPATH . 'wp-admin/includes/misc.php';
+		require_once ABSPATH . 'wp-admin/includes/theme.php';
+		require_once ABSPATH . 'wp-admin/includes/update.php';
+	}
+
+	/**
+	 * فهرست استایل‌شیت‌های قالب از پارامتر (تکی یا دسته‌ای).
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return string[]
+	 */
+	private static function stylesheets_param( $request ) {
+		$raw = $request->get_param( 'stylesheets' );
+
+		if ( is_string( $raw ) ) {
+			$raw = array_values( array_filter( array_map( 'trim', explode( ',', $raw ) ) ) );
+		}
+
+		if ( ! is_array( $raw ) || empty( $raw ) ) {
+			$raw = array( $request->get_param( 'stylesheet' ) );
+		}
+
+		$list = array();
+
+		foreach ( $raw as $stylesheet ) {
+			$stylesheet = sanitize_key( (string) $stylesheet );
+			if ( '' !== $stylesheet && ! in_array( $stylesheet, $list, true ) ) {
+				$list[] = $stylesheet;
+			}
+		}
+
+		return $list;
+	}
+
+	/**
+	 * حذف قالب (غیرفعال و غیروالد قالب فعال).
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function delete_theme( $request ) {
+		self::load_theme_libs();
+
+		if ( ! current_user_can( 'delete_themes' ) ) {
+			return SB_Auth::error( 'sb_forbidden', 'اجازه حذف قالب را ندارید.', 403 );
+		}
+
+		$stylesheet = sanitize_key( (string) $request->get_param( 'stylesheet' ) );
+		$theme      = wp_get_theme( $stylesheet );
+
+		if ( '' === $stylesheet || ! $theme->exists() ) {
+			return SB_Auth::error( 'sb_not_found', 'قالب پیدا نشد.', 404 );
+		}
+
+		$active = get_stylesheet();
+		$parent = get_template();
+
+		if ( $stylesheet === $active || $stylesheet === $parent ) {
+			return SB_Auth::error( 'sb_theme_active', 'قالب فعال یا والد قالب فعال را نمی‌توان حذف کرد.', 400 );
+		}
+
+		$result = delete_theme( $stylesheet );
+
+		if ( is_wp_error( $result ) ) {
+			return SB_Auth::error( 'sb_delete_failed', $result->get_error_message(), 400 );
+		}
+
+		if ( ! $result ) {
+			return SB_Auth::error( 'sb_delete_failed', 'حذف قالب انجام نشد.', 500 );
+		}
+
+		SB_Activity::log( 'theme_deleted', 'theme', 0, 'قالب حذف شد: ' . $theme->get( 'Name' ) );
+
+		return rest_ensure_response( array( 'ok' => true ) );
+	}
+
+	/**
+	 * به‌روزرسانی یک یا چند قالب.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function update_themes( $request ) {
+		self::load_theme_libs();
+		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+
+		if ( ! current_user_can( 'update_themes' ) ) {
+			return SB_Auth::error( 'sb_forbidden', 'اجازه به‌روزرسانی قالب را ندارید.', 403 );
+		}
+
+		$list = self::stylesheets_param( $request );
+
+		if ( empty( $list ) ) {
+			return SB_Auth::error( 'sb_no_files', 'قالبی انتخاب نشده است.', 400 );
+		}
+
+		wp_update_themes();
+		$transient = get_site_transient( 'update_themes' );
+		$available = ( $transient && ! empty( $transient->response ) ) ? $transient->response : array();
+
+		$results = array();
+
+		foreach ( $list as $stylesheet ) {
+			if ( ! wp_get_theme( $stylesheet )->exists() ) {
+				$results[] = array( 'stylesheet' => $stylesheet, 'ok' => false, 'message' => 'قالب پیدا نشد.' );
+				continue;
+			}
+
+			if ( ! isset( $available[ $stylesheet ] ) ) {
+				$results[] = array( 'stylesheet' => $stylesheet, 'ok' => false, 'message' => 'نسخه جدیدی برای این قالب نیست.' );
+				continue;
+			}
+
+			$skin     = new Automatic_Upgrader_Skin();
+			$upgrader = new Theme_Upgrader( $skin );
+			$result   = $upgrader->upgrade( $stylesheet );
+
+			if ( is_wp_error( $result ) ) {
+				$results[] = array( 'stylesheet' => $stylesheet, 'ok' => false, 'message' => $result->get_error_message() );
+			} elseif ( true !== $result ) {
+				$messages  = $skin->get_upgrade_messages();
+				$text      = trim( implode( ' ', array_map( 'wp_strip_all_tags', (array) $messages ) ) );
+				$results[] = array( 'stylesheet' => $stylesheet, 'ok' => false, 'message' => $text ? $text : 'به‌روزرسانی انجام نشد.' );
+			} else {
+				SB_Activity::log( 'theme_updated', 'theme', 0, 'قالب به‌روزرسانی شد: ' . $stylesheet );
+				$results[] = array( 'stylesheet' => $stylesheet, 'ok' => true, 'message' => 'به‌روزرسانی شد.' );
+			}
+		}
+
+		wp_clean_themes_cache();
+		wp_update_themes();
+
+		$done   = count( array_filter( $results, static function ( $row ) { return $row['ok']; } ) );
+		$failed = count( $results ) - $done;
+
+		return rest_ensure_response(
+			array(
+				'ok'      => $failed === 0,
+				'results' => $results,
+				'updated' => $done,
+				'failed'  => $failed,
+				'message' => $done . ' قالب به‌روزرسانی شد' . ( $failed ? ' و ' . $failed . ' ناموفق بود.' : '.' ),
+			)
+		);
+	}
+
+	/**
+	 * جست‌وجو در مخزن قالب‌های وردپرس.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function search_themes( $request ) {
+		self::load_theme_libs();
+		require_once ABSPATH . 'wp-admin/includes/theme-install.php';
+
+		$query = sanitize_text_field( (string) $request->get_param( 'q' ) );
+
+		if ( strlen( $query ) < 2 ) {
+			return rest_ensure_response( array( 'items' => array() ) );
+		}
+
+		$api = themes_api(
+			'query_themes',
+			array(
+				'search'   => $query,
+				'per_page' => 12,
+				'page'     => 1,
+				'fields'   => array(
+					'description' => true,
+					'screenshot_url' => true,
+					'rating'      => true,
+					'active_installs' => true,
+				),
+			)
+		);
+
+		if ( is_wp_error( $api ) ) {
+			return SB_Auth::error( 'sb_catalog_unavailable', 'دسترسی به مخزن قالب‌ها ممکن نشد: ' . $api->get_error_message(), 400 );
+		}
+
+		$installed = wp_get_themes();
+		$slugs     = array_keys( $installed );
+		$items     = array();
+
+		foreach ( (array) $api->themes as $theme ) {
+			$slug = isset( $theme->slug ) ? sanitize_key( (string) $theme->slug ) : '';
+
+			if ( '' === $slug ) {
+				continue;
+			}
+
+			$items[] = array(
+				'slug'        => $slug,
+				'name'        => wp_strip_all_tags( $theme->name ),
+				'author'      => isset( $theme->author ) ? wp_strip_all_tags( $theme->author ) : '',
+				'description' => wp_strip_all_tags( isset( $theme->description ) ? $theme->description : '' ),
+				'rating'      => isset( $theme->rating ) ? (float) $theme->rating : 0,
+				'installs'    => isset( $theme->active_installs ) ? (int) $theme->active_installs : 0,
+				'preview'     => isset( $theme->screenshot_url ) ? esc_url_raw( (string) $theme->screenshot_url ) : '',
+				'installed'   => in_array( $slug, $slugs, true ),
+			);
+		}
+
+		return rest_ensure_response( array( 'items' => $items ) );
+	}
+
+	/**
+	 * نصب قالب از مخزن وردپرس.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function install_theme( $request ) {
+		self::load_theme_libs();
+		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+		require_once ABSPATH . 'wp-admin/includes/theme-install.php';
+
+		if ( ! current_user_can( 'install_themes' ) ) {
+			return SB_Auth::error( 'sb_forbidden', 'اجازه نصب قالب را ندارید.', 403 );
+		}
+
+		$slug = strtolower( (string) $request->get_param( 'slug' ) );
+
+		if ( ! preg_match( '/^[a-z0-9][a-z0-9-]{1,70}$/', $slug ) ) {
+			return SB_Auth::error( 'sb_bad_slug', 'نامک قالب معتبر نیست.', 400 );
+		}
+
+		$info = themes_api( 'theme_information', array( 'slug' => $slug ) );
+		$url  = ( ! is_wp_error( $info ) && ! empty( $info->download_link ) )
+			? (string) $info->download_link
+			: 'https://downloads.wordpress.org/theme/' . $slug . '.zip';
+
+		$skin     = new Automatic_Upgrader_Skin();
+		$upgrader = new Theme_Upgrader( $skin );
+		$result   = $upgrader->install( $url );
+
+		if ( is_wp_error( $result ) ) {
+			return SB_Auth::error( 'sb_install_failed', $result->get_error_message(), 500 );
+		}
+
+		if ( true !== $result ) {
+			$messages = $skin->get_upgrade_messages();
+			return SB_Auth::error( 'sb_install_failed', trim( implode( ' ', array_map( 'wp_strip_all_tags', (array) $messages ) ) ) ?: 'نصب قالب انجام نشد.', 500 );
+		}
+
+		$stylesheet = (string) $upgrader->theme_info();
+		$activate   = filter_var( $request->get_param( 'activate' ), FILTER_VALIDATE_BOOLEAN );
+		$message    = 'قالب نصب شد.';
+
+		if ( $activate && $stylesheet && current_user_can( 'switch_themes' ) ) {
+			switch_theme( $stylesheet );
+			$message = 'قالب نصب و فعال شد.';
+		}
+
+		SB_Activity::log( 'theme_installed', 'theme', 0, 'قالب نصب شد: ' . $slug );
+
+		return rest_ensure_response(
+			array(
+				'ok'         => true,
+				'stylesheet' => $stylesheet,
+				'message'    => $message,
+			)
+		);
+	}
+
+	/**
+	 * جزئیات قالب از مخزن وردپرس.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function theme_details( $request ) {
+		self::load_theme_libs();
+		require_once ABSPATH . 'wp-admin/includes/theme-install.php';
+
+		$stylesheet = sanitize_key( (string) $request->get_param( 'stylesheet' ) );
+
+		if ( '' === $stylesheet ) {
+			return SB_Auth::error( 'sb_not_found', 'قالب مشخص نشده است.', 400 );
+		}
+
+		$info = themes_api(
+			'theme_information',
+			array(
+				'slug'   => $stylesheet,
+				'fields' => array(
+					'sections'        => true,
+					'description'     => true,
+					'screenshot_url'  => true,
+					'rating'          => true,
+					'active_installs' => true,
+					'requires'        => true,
+					'requires_php'    => true,
+				),
+			)
+		);
+
+		if ( is_wp_error( $info ) ) {
+			return SB_Auth::error( 'sb_catalog_unavailable', 'اطلاعات قالب از مخزن وردپرس خوانده نشد: ' . $info->get_error_message(), 400 );
+		}
+
+		$sections = array();
+		if ( isset( $info->sections ) && is_array( $info->sections ) ) {
+			foreach ( $info->sections as $key => $value ) {
+				$sections[ $key ] = wp_kses_post( wpautop( (string) $value ) );
+			}
+		}
+
+		return rest_ensure_response(
+			array(
+				'stylesheet'      => $stylesheet,
+				'name'            => isset( $info->name ) ? wp_strip_all_tags( $info->name ) : $stylesheet,
+				'author'          => isset( $info->author ) ? wp_strip_all_tags( $info->author ) : '',
+				'homepage'        => isset( $info->homepage ) ? esc_url_raw( (string) $info->homepage ) : '',
+				'version'         => isset( $info->version ) ? (string) $info->version : '',
+				'requires'        => isset( $info->requires ) ? (string) $info->requires : '',
+				'requires_php'    => isset( $info->requires_php ) ? (string) $info->requires_php : '',
+				'rating'          => isset( $info->rating ) ? (float) $info->rating : 0,
+				'active_installs' => isset( $info->active_installs ) ? (int) $info->active_installs : 0,
+				'preview'         => isset( $info->screenshot_url ) ? esc_url_raw( (string) $info->screenshot_url ) : '',
+				'sections'        => $sections,
+			)
+		);
+	}
+
+	/**
 	 * خواندن تنظیمات عمومی.
 	 *
 	 * @param WP_REST_Request $request درخواست.

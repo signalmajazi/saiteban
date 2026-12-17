@@ -130,8 +130,48 @@ class SB_Auth {
 			return new WP_Error( 'sb_role_not_allowed', 'نقش این کاربر برای اتصال به اپ مجاز نیست.', array( 'status' => 403 ) );
 		}
 
+		$scope = self::normalize_scope( $data['scope'] ?? 'read' );
+		$label = ! empty( $data['label'] ) ? $data['label'] : '';
+
+		return self::open_session( $user, $device, $scope, $label, 'pair' );
+	}
+
+	/**
+	 * تعداد دستگاه‌های فعال.
+	 *
+	 * @return int
+	 */
+	public static function active_device_count() {
+		global $wpdb;
+		$table = SB_Install::table( 'devices' );
+		return (int) $wpdb->get_var( "SELECT COUNT(id) FROM {$table} WHERE revoked = 0" );
+	}
+
+	/**
+	 * ساخت نشست دستگاه برای یک کاربر (مشترک بین کد اتصال، رمز و رمز برنامه).
+	 *
+	 * @param WP_User $user          کاربر.
+	 * @param array   $device        نام و پلتفرم دستگاه.
+	 * @param string  $scope         سطح دسترسی.
+	 * @param string  $fallback_name نام پیش‌فرض دستگاه.
+	 * @param string  $via           راه اتصال.
+	 * @return array|WP_Error
+	 */
+	private static function open_session( $user, $device, $scope, $fallback_name = '', $via = 'pair' ) {
+		global $wpdb;
+
+		$max = (int) SB_Settings::get( 'max_devices', 3 );
+
+		if ( $max > 0 && self::active_device_count() >= $max ) {
+			return new WP_Error(
+				'sb_device_limit',
+				sprintf( 'سقف دستگاه‌های متصل (%d دستگاه) پر است. در تنظیمات اپ یکی از دستگاه‌های قبلی را خارج کنید.', $max ),
+				array( 'status' => 403 )
+			);
+		}
+
 		$token  = SB_Crypto::new_device_token();
-		$name   = ! empty( $device['name'] ) ? substr( sanitize_text_field( $device['name'] ), 0, 60 ) : ( ! empty( $data['label'] ) ? $data['label'] : 'دستگاه بدون نام' );
+		$name   = ! empty( $device['name'] ) ? substr( sanitize_text_field( $device['name'] ), 0, 60 ) : ( $fallback_name ? $fallback_name : 'دستگاه بدون نام' );
 		$plat   = ! empty( $device['platform'] ) ? substr( sanitize_text_field( $device['platform'] ), 0, 30 ) : '';
 		$row_id = self::insert_device(
 			array(
@@ -140,7 +180,7 @@ class SB_Auth {
 				'name'        => $name,
 				'platform'    => $plat,
 				'user_id'     => (int) $user->ID,
-				'scope'       => self::normalize_scope( $data['scope'] ?? 'read' ),
+				'scope'       => self::normalize_scope( $scope ),
 			)
 		);
 
@@ -150,7 +190,6 @@ class SB_Auth {
 
 		// نشست‌های قبلیِ همین نوع گوشی که هیچ‌وقت استفاده نشده‌اند بسته می‌شوند؛
 		// تا وقتی اتصال بارها تکرار شود، فهرست دستگاه‌ها پر از ردیف تکراری نشود.
-		global $wpdb;
 		$wpdb->query(
 			$wpdb->prepare(
 				'UPDATE ' . SB_Install::table( 'devices' ) . "
@@ -163,21 +202,187 @@ class SB_Auth {
 			)
 		);
 
-		SB_Activity::log( 'device_paired', 'device', $row_id, sprintf( 'دستگاه «%s» به حساب متصل شد', $name ), (int) $user->ID );
+		SB_Activity::log( 'device_paired', 'device', $row_id, sprintf( 'دستگاه «%s» به حساب متصل شد (%s)', $name, $via ), (int) $user->ID );
 
 		return array(
 			'token'     => $token['token'],
 			'device_id' => $token['device_id'],
 			'secret'    => $token['secret'],
-			'scope'     => self::normalize_scope( $data['scope'] ?? 'read' ),
+			'scope'     => self::normalize_scope( $scope ),
 			'user'      => array(
 				'id'        => (int) $user->ID,
 				'name'      => $user->display_name,
 				'login'     => $user->user_login,
-				'roles'     => array_values( $user_roles ),
+				'roles'     => array_values( (array) $user->roles ),
 				'avatar'    => get_avatar_url( $user->ID, array( 'size' => 96 ) ),
 			),
 		);
+	}
+
+	/**
+	 * بررسی مجاز بودن نقش کاربر برای اتصال.
+	 *
+	 * @param WP_User $user کاربر.
+	 * @return true|WP_Error
+	 */
+	private static function check_user_role( $user ) {
+		$allowed_roles = (array) SB_Settings::get( 'allowed_roles', array() );
+		$user_roles    = (array) $user->roles;
+
+		if ( ! array_intersect( $user_roles, $allowed_roles ) && ! user_can( $user, 'manage_options' ) ) {
+			return new WP_Error( 'sb_role_not_allowed', 'نقش این کاربر برای اتصال به اپ مجاز نیست.', array( 'status' => 403 ) );
+		}
+
+		return true;
+	}
+
+	/**
+	 * سطح دسترسی مناسب برای یک کاربر.
+	 *
+	 * @param WP_User $user کاربر.
+	 * @return string
+	 */
+	private static function scope_for_user( $user ) {
+		if ( user_can( $user, 'manage_options' ) ) {
+			return 'admin';
+		}
+		if ( user_can( $user, 'edit_posts' ) ) {
+			return 'write';
+		}
+		return 'read';
+	}
+
+	/**
+	 * محدودیت تلاش ورود با رمز.
+	 *
+	 * @param bool $fail ثبت یک تلاش ناموفق.
+	 * @return true|WP_Error
+	 */
+	private static function login_throttle( $fail = false ) {
+		$key  = 'sb_loginfail_' . md5( self::client_ip() );
+		$rows = (int) get_transient( $key );
+
+		if ( $rows >= 10 ) {
+			return new WP_Error( 'sb_rate_limited', 'تعداد تلاش‌های ورود بیش از حد مجاز است. چند دقیقه دیگر امتحان کنید.', array( 'status' => 429 ) );
+		}
+
+		if ( $fail ) {
+			set_transient( $key, $rows + 1, 10 * MINUTE_IN_SECONDS );
+		}
+
+		return true;
+	}
+
+	/**
+	 * ورود با نام کاربری و رمز وردپرس.
+	 *
+	 * @param array $params login, password, device.
+	 * @return array|WP_Error
+	 */
+	public static function login_password( array $params ) {
+		$throttle = self::login_throttle();
+		if ( is_wp_error( $throttle ) ) {
+			return $throttle;
+		}
+
+		$login    = sanitize_user( (string) ( $params['login'] ?? '' ), true );
+		$password = (string) ( $params['password'] ?? '' );
+
+		if ( '' === $login || '' === $password ) {
+			return new WP_Error( 'sb_credentials_missing', 'نام کاربری و رمز عبور را وارد کنید.', array( 'status' => 400 ) );
+		}
+
+		$user = wp_authenticate( $login, $password );
+
+		if ( is_wp_error( $user ) ) {
+			self::login_throttle( true );
+			return new WP_Error( 'sb_bad_credentials', 'نام کاربری یا رمز عبور درست نیست.', array( 'status' => 401 ) );
+		}
+
+		$role = self::check_user_role( $user );
+		if ( is_wp_error( $role ) ) {
+			return $role;
+		}
+
+		$scope = self::scope_for_user( $user );
+		if ( isset( $params['scope'] ) ) {
+			$want = self::normalize_scope( $params['scope'] );
+			if ( self::SCOPES[ $want ] <= self::SCOPES[ $scope ] ) {
+				$scope = $want;
+			}
+		}
+
+		return self::open_session( $user, (array) ( $params['device'] ?? array() ), $scope, '', 'password' );
+	}
+
+	/**
+	 * ورود با Application Password وردپرس.
+	 *
+	 * @param array $params login, password, device.
+	 * @return array|WP_Error
+	 */
+	public static function login_app_password( array $params ) {
+		$throttle = self::login_throttle();
+		if ( is_wp_error( $throttle ) ) {
+			return $throttle;
+		}
+
+		$login    = sanitize_user( (string) ( $params['login'] ?? '' ), true );
+		$password = trim( (string) ( $params['password'] ?? '' ) );
+
+		if ( '' === $login || '' === $password ) {
+			return new WP_Error( 'sb_credentials_missing', 'نام کاربری و رمز برنامه را وارد کنید.', array( 'status' => 400 ) );
+		}
+
+		if ( ! function_exists( 'wp_is_application_passwords_available' ) || ! wp_is_application_passwords_available() || ! class_exists( 'WP_Application_Passwords' ) ) {
+			return new WP_Error( 'sb_app_passwords_unavailable', 'رمز برنامه در این سایت فعال نیست.', array( 'status' => 400 ) );
+		}
+
+		$user = get_user_by( 'login', $login );
+		if ( ! $user ) {
+			$user = get_user_by( 'email', $login );
+		}
+
+		if ( ! $user || ! wp_is_application_passwords_available_for_user( $user ) ) {
+			self::login_throttle( true );
+			return new WP_Error( 'sb_bad_credentials', 'نام کاربری یا رمز برنامه درست نیست.', array( 'status' => 401 ) );
+		}
+
+		$check = WP_Application_Passwords::check_password( $password, $user->ID );
+
+		if ( empty( $check ) ) {
+			self::login_throttle( true );
+			return new WP_Error( 'sb_bad_credentials', 'نام کاربری یا رمز برنامه درست نیست.', array( 'status' => 401 ) );
+		}
+
+		$role = self::check_user_role( $user );
+		if ( is_wp_error( $role ) ) {
+			return $role;
+		}
+
+		return self::open_session( $user, (array) ( $params['device'] ?? array() ), self::scope_for_user( $user ), '', 'app_password' );
+	}
+
+	/**
+	 * تغییر نام دستگاه.
+	 *
+	 * @param int    $id   شناسه ردیف.
+	 * @param string $name نام تازه.
+	 * @return bool
+	 */
+	public static function rename_device( $id, $name ) {
+		global $wpdb;
+
+		$name = substr( sanitize_text_field( (string) $name ), 0, 60 );
+
+		if ( '' === $name ) {
+			return false;
+		}
+
+		$table = SB_Install::table( 'devices' );
+		$done  = $wpdb->update( $table, array( 'name' => $name ), array( 'id' => (int) $id ), array( '%s' ), array( '%d' ) );
+
+		return false !== $done;
 	}
 
 	/**
@@ -288,6 +493,25 @@ class SB_Auth {
 			SB_Activity::log( 'device_revoked', 'device', (int) $id, 'دستگاه از اپ خارج شد' );
 		}
 		return (bool) $done;
+	}
+
+	/**
+	 * ابطال همه دستگاه‌های فعال (اختیاری به‌جز دستگاه فعلی).
+	 *
+	 * @param int $except_id شناسه دستگاهی که باید بماند.
+	 * @return int تعداد دستگاه‌های خارج‌شده.
+	 */
+	public static function revoke_all_devices( $except_id = 0 ) {
+		global $wpdb;
+		$table = SB_Install::table( 'devices' );
+		$except_id = (int) $except_id;
+		$where = 'revoked = 0' . ( $except_id > 0 ? $wpdb->prepare( ' AND id <> %d', $except_id ) : '' );
+		$ids   = $wpdb->get_col( "SELECT id FROM {$table} WHERE {$where}" );
+		if ( $ids ) {
+			$wpdb->query( "UPDATE {$table} SET revoked = 1 WHERE {$where}" );
+			SB_Activity::log( 'devices_revoked', 'device', 0, 'خروج از همه دستگاه‌ها: ' . count( $ids ) . ' مورد' );
+		}
+		return $ids ? count( $ids ) : 0;
 	}
 
 	/**

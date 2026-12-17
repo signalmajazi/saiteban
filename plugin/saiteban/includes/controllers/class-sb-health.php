@@ -419,6 +419,48 @@ class SB_Health {
 	}
 
 	/**
+	 * مسیر امن یک فایل پشتیبان داخل پوشه پشتیبان.
+	 *
+	 * @param string $name نام فایل.
+	 * @return string|WP_Error
+	 */
+	private static function backup_path( $name ) {
+		$name = basename( (string) $name );
+
+		if ( '' === $name || ! preg_match( '/^[A-Za-z0-9._-]+\.(zip|sql)$/', $name ) ) {
+			return new WP_Error( 'sb_bad_file', 'نام فایل پشتیبان معتبر نیست.' );
+		}
+
+		$dir  = realpath( self::backup_dir() );
+		$path = realpath( self::backup_dir() . '/' . $name );
+
+		if ( ! $dir || ! $path || 0 !== strpos( $path, $dir ) || ! is_file( $path ) ) {
+			return new WP_Error( 'sb_not_found', 'فایل پشتیبان پیدا نشد.' );
+		}
+
+		return $path;
+	}
+
+	/**
+	 * نوع پشتیبان از روی نام فایل.
+	 *
+	 * @param string $name نام فایل.
+	 * @return string
+	 */
+	private static function backup_type( $name ) {
+		if ( 0 === strpos( $name, 'db-' ) ) {
+			return 'database';
+		}
+		if ( 0 === strpos( $name, 'plugin-' ) ) {
+			return 'plugin';
+		}
+		if ( 0 === strpos( $name, 'theme-' ) ) {
+			return 'theme';
+		}
+		return 'other';
+	}
+
+	/**
 	 * لیست پشتیبان‌ها.
 	 *
 	 * @param WP_REST_Request $request درخواست.
@@ -427,20 +469,550 @@ class SB_Health {
 	public static function backups( $request ) {
 		$dir  = self::backup_dir();
 		$out  = array();
-		$glob = glob( $dir . '/*.zip' );
+		$files = array_merge( (array) glob( $dir . '/*.zip' ), (array) glob( $dir . '/*.sql' ) );
 
-		if ( is_array( $glob ) ) {
-			rsort( $glob );
-			foreach ( array_slice( $glob, 0, 30 ) as $file ) {
+		if ( ! empty( $files ) ) {
+			usort( $files, static function ( $a, $b ) {
+				return (int) @filemtime( $b ) <=> (int) @filemtime( $a );
+			} );
+
+			foreach ( array_slice( $files, 0, 40 ) as $file ) {
+				$name = basename( $file );
 				$out[] = array(
-					'file' => basename( $file ),
-					'size' => (int) @filesize( $file ),
-					'date' => gmdate( 'c', (int) @filemtime( $file ) ),
+					'file'  => $name,
+					'type'  => self::backup_type( $name ),
+					'size'  => (int) @filesize( $file ),
+					'date'  => gmdate( 'c', (int) @filemtime( $file ) ),
 				);
 			}
 		}
 
-		return rest_ensure_response( array( 'items' => $out ) );
+		return rest_ensure_response(
+			array(
+				'items'      => $out,
+				'can_restore'=> current_user_can( 'manage_options' ),
+				'zip'        => class_exists( 'ZipArchive' ),
+			)
+		);
+	}
+
+	/**
+	 * پشتیبان‌گیری از پایگاه داده (فایل SQL، در صورت وجود Zip فشرده می‌شود).
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function db_backup( $request ) {
+		global $wpdb;
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return SB_Auth::error( 'sb_forbidden', 'اجازه پشتیبان‌گیری از پایگاه داده را ندارید.', 403 );
+		}
+
+		if ( function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 300 );
+		}
+
+		$dir = self::backup_dir();
+
+		if ( ! is_dir( $dir ) || ! is_writable( $dir ) ) {
+			return SB_Auth::error( 'sb_write_failed', 'پوشه پشتیبان قابل نوشتن نیست.', 500 );
+		}
+
+		$name     = 'db-' . gmdate( 'Ymd-His' ) . '.sql';
+		$path     = $dir . '/' . $name;
+		$fh       = @fopen( $path, 'w' );
+
+		if ( ! $fh ) {
+			return SB_Auth::error( 'sb_write_failed', 'ساخت فایل پشتیبان ممکن نشد.', 500 );
+		}
+
+		fwrite( $fh, "-- Siteban database backup\n-- " . gmdate( 'c' ) . "\nSET FOREIGN_KEY_CHECKS=0;\n" );
+
+		$tables  = $wpdb->get_col( 'SHOW TABLES' );
+		$rows    = 0;
+		$errors  = array();
+		$limit   = 150 * MB_IN_BYTES;
+		$started = time();
+
+		foreach ( (array) $tables as $table ) {
+			$safe = str_replace( '`', '``', $table );
+
+			$create = $wpdb->get_row( "SHOW CREATE TABLE `{$safe}`", ARRAY_N );
+
+			if ( empty( $create[1] ) ) {
+				$errors[] = 'ساختار جدول خوانده نشد: ' . $table;
+				continue;
+			}
+
+			fwrite( $fh, "DROP TABLE IF EXISTS `{$safe}`;\n" . $create[1] . ";\n" );
+
+			$offset = 0;
+			$chunk  = 300;
+
+			while ( true ) {
+				$data = $wpdb->get_results( "SELECT * FROM `{$safe}` LIMIT {$chunk} OFFSET {$offset}", ARRAY_N );
+
+				if ( empty( $data ) ) {
+					break;
+				}
+
+				$columns = $wpdb->get_col_info( 'name' );
+				$cols    = array_map( static function ( $col ) {
+					return '`' . str_replace( '`', '``', $col ) . '`';
+				}, $columns );
+
+				$values = array();
+
+				foreach ( $data as $row ) {
+					$parts = array();
+					foreach ( $row as $value ) {
+						if ( null === $value ) {
+							$parts[] = 'NULL';
+						} else {
+							$parts[] = "'" . esc_sql( (string) $value ) . "'";
+						}
+					}
+					$values[] = '(' . implode( ',', $parts ) . ')';
+				}
+
+				$line = 'INSERT INTO `' . $safe . '` (' . implode( ',', $cols ) . ') VALUES ' . implode( ',', $values ) . ";\n";
+				fwrite( $fh, $line );
+
+				$rows  += count( $data );
+				$offset += $chunk;
+
+				if ( ftell( $fh ) > $limit || ( time() - $started ) > 120 ) {
+					$errors[] = 'پشتیبان‌گیری به سقف حجم یا زمان رسید و ناقص است: ' . $table;
+					break 2;
+				}
+			}
+		}
+
+		fwrite( $fh, "SET FOREIGN_KEY_CHECKS=1;\n" );
+		fclose( $fh );
+
+		// فشرده‌سازی در صورت وجود ZipArchive.
+		if ( class_exists( 'ZipArchive' ) ) {
+			$zip_path = preg_replace( '/\.sql$/', '.zip', $path );
+			$zip      = new ZipArchive();
+
+			if ( true === $zip->open( $zip_path, ZipArchive::CREATE | ZipArchive::OVERWRITE ) ) {
+				$zip->addFile( $path, 'backup.sql' );
+				$zip->close();
+				@unlink( $path );
+				$name = basename( $zip_path );
+				$path = $zip_path;
+			}
+		}
+
+		$size = (int) @filesize( $path );
+
+		SB_Activity::log( 'db_backup_created', 'backup', 0, 'پشتیبان پایگاه داده ساخته شد: ' . $name );
+
+		return rest_ensure_response(
+			array(
+				'ok'      => empty( $errors ),
+				'file'    => $name,
+				'size'    => $size,
+				'tables'  => count( (array) $tables ),
+				'rows'    => $rows,
+				'warnings'=> $errors,
+				'message' => 'پشتیبان پایگاه داده ساخته شد (' . size_format( $size ) . ').',
+			)
+		);
+	}
+
+	/**
+	 * کلید امضای لینک دانلود.
+	 *
+	 * @return string
+	 */
+	private static function download_secret() {
+		$secret = get_option( 'saiteban_download_secret' );
+
+		if ( ! $secret ) {
+			$secret = SB_Crypto::random_hex( 32 );
+			update_option( 'saiteban_download_secret', $secret, false );
+		}
+
+		return (string) $secret;
+	}
+
+	/**
+	 * ساخت لینک دانلود امضاشده و کوتاه‌مدت برای پشتیبان.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function backup_link( $request ) {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return SB_Auth::error( 'sb_forbidden', 'اجازه دانلود پشتیبان را ندارید.', 403 );
+		}
+
+		$path = self::backup_path( (string) $request->get_param( 'file' ) );
+
+		if ( is_wp_error( $path ) ) {
+			return SB_Auth::error( $path->get_error_code(), $path->get_error_message(), 404 );
+		}
+
+		$file = basename( $path );
+		$exp  = time() + 600;
+		$sig  = hash_hmac( 'sha256', $file . '|' . $exp, self::download_secret() );
+		$url  = rest_url( SAITEBAN_REST_NS . '/backup/file' );
+		$url  = add_query_arg(
+			array(
+				'file' => rawurlencode( $file ),
+				'exp'  => $exp,
+				'sig'  => $sig,
+			),
+			$url
+		);
+
+		return rest_ensure_response(
+			array(
+				'url'     => $url,
+				'expires' => $exp,
+			)
+		);
+	}
+
+	/**
+	 * ارسال فایل پشتیبان با لینک امضاشده (بدون احراز هویت دستگاه).
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 */
+	public static function serve_backup( $request ) {
+		$file = basename( (string) $request->get_param( 'file' ) );
+		$exp  = (int) $request->get_param( 'exp' );
+		$sig  = (string) $request->get_param( 'sig' );
+
+		if ( $exp < time() ) {
+			status_header( 403 );
+			header( 'Content-Type: text/plain; charset=utf-8' );
+			echo 'expired';
+			exit;
+		}
+
+		$known = hash_hmac( 'sha256', $file . '|' . $exp, self::download_secret() );
+
+		if ( ! hash_equals( $known, $sig ) ) {
+			status_header( 403 );
+			header( 'Content-Type: text/plain; charset=utf-8' );
+			echo 'forbidden';
+			exit;
+		}
+
+		$path = self::backup_path( $file );
+
+		if ( is_wp_error( $path ) ) {
+			status_header( 404 );
+			header( 'Content-Type: text/plain; charset=utf-8' );
+			echo 'not found';
+			exit;
+		}
+
+		$ext  = strtolower( pathinfo( $path, PATHINFO_EXTENSION ) );
+		$mime = 'zip' === $ext ? 'application/zip' : 'application/sql';
+
+		while ( ob_get_level() ) {
+			ob_end_clean();
+		}
+
+		nocache_headers();
+		header( 'Content-Type: ' . $mime );
+		header( 'Content-Disposition: attachment; filename="' . $file . '"' );
+		header( 'Content-Length: ' . filesize( $path ) );
+		header( 'X-Content-Type-Options: nosniff' );
+		readfile( $path );
+		exit;
+	}
+
+	/**
+	 * بازگردانی پایگاه داده از پشتیبان (فقط پشتیبان پایگاه داده).
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function restore_backup( $request ) {
+		global $wpdb;
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return SB_Auth::error( 'sb_forbidden', 'اجازه بازگردانی پشتیبان را ندارید.', 403 );
+		}
+
+		if ( 'database' !== self::backup_type( basename( (string) $request->get_param( 'file' ) ) ) ) {
+			return SB_Auth::error( 'sb_not_db', 'فقط پشتیبان پایگاه داده قابل بازگردانی است.', 400 );
+		}
+
+		$path = self::backup_path( (string) $request->get_param( 'file' ) );
+
+		if ( is_wp_error( $path ) ) {
+			return SB_Auth::error( $path->get_error_code(), $path->get_error_message(), 404 );
+		}
+
+		if ( function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 300 );
+		}
+
+		$sql_path = $path;
+		$temp     = '';
+
+		if ( 'zip' === strtolower( pathinfo( $path, PATHINFO_EXTENSION ) ) ) {
+			if ( ! class_exists( 'ZipArchive' ) ) {
+				return SB_Auth::error( 'sb_zip', 'پسوند Zip روی این هاست فعال نیست.', 500 );
+			}
+
+			$zip = new ZipArchive();
+
+			if ( true !== $zip->open( $path ) ) {
+				return SB_Auth::error( 'sb_zip_open', 'باز کردن فایل پشتیبان ممکن نشد.', 500 );
+			}
+
+			$index = false;
+			for ( $i = 0; $i < $zip->numFiles; $i++ ) {
+				$entry = $zip->getNameIndex( $i );
+				if ( '.sql' === strtolower( substr( (string) $entry, -4 ) ) ) {
+					$index = $i;
+					break;
+				}
+			}
+
+			if ( false === $index ) {
+				$zip->close();
+				return SB_Auth::error( 'sb_bad_backup', 'فایل SQL داخل بسته پشتیبان پیدا نشد.', 400 );
+			}
+
+			$temp = wp_tempnam( 'sb-restore.sql' );
+			$data = $zip->getFromIndex( $index );
+			$zip->close();
+
+			if ( false === $data || false === file_put_contents( $temp, $data ) ) {
+				return SB_Auth::error( 'sb_restore_read', 'خواندن فایل پشتیبان ممکن نشد.', 500 );
+			}
+
+			$sql_path = $temp;
+		}
+
+		$fh = @fopen( $sql_path, 'r' );
+
+		if ( ! $fh ) {
+			if ( $temp ) {
+				@unlink( $temp );
+			}
+			return SB_Auth::error( 'sb_restore_read', 'خواندن فایل پشتیبان ممکن نشد.', 500 );
+		}
+
+		$done     = 0;
+		$failed   = array();
+		$buffer   = '';
+
+		while ( ! feof( $fh ) ) {
+			$line = fgets( $fh );
+
+			if ( false === $line ) {
+				break;
+			}
+
+			$trim = trim( $line );
+
+			if ( '' === $trim || 0 === strpos( $trim, '--' ) ) {
+				continue;
+			}
+
+			$buffer .= $line;
+
+			if ( ';' !== substr( $trim, -1 ) ) {
+				continue;
+			}
+
+			$statement = trim( $buffer );
+			$buffer    = '';
+
+			if ( '' === $statement ) {
+				continue;
+			}
+
+			$result = $wpdb->query( $statement ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+
+			if ( false === $result ) {
+				$failed[] = array(
+					'error' => $wpdb->last_error,
+					'query' => substr( $statement, 0, 120 ),
+				);
+			} else {
+				$done++;
+			}
+		}
+
+		fclose( $fh );
+
+		if ( $temp ) {
+			@unlink( $temp );
+		}
+
+		wp_cache_flush();
+
+		SB_Activity::log( 'db_backup_restored', 'backup', 0, 'پایگاه داده بازگردانی شد: ' . basename( $path ) );
+
+		return rest_ensure_response(
+			array(
+				'ok'         => empty( $failed ),
+				'statements' => $done,
+				'failed'     => array_slice( $failed, 0, 10 ),
+				'message'    => empty( $failed )
+					? 'پایگاه داده با موفقیت بازگردانی شد.'
+					: 'بازگردانی انجام شد ولی ' . count( $failed ) . ' دستور خطا داد.',
+			)
+		);
+	}
+
+	/**
+	 * حذف فایل پشتیبان.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function delete_backup( $request ) {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return SB_Auth::error( 'sb_forbidden', 'اجازه حذف پشتیبان را ندارید.', 403 );
+		}
+
+		$path = self::backup_path( (string) $request->get_param( 'file' ) );
+
+		if ( is_wp_error( $path ) ) {
+			return SB_Auth::error( $path->get_error_code(), $path->get_error_message(), 404 );
+		}
+
+		$name = basename( $path );
+
+		if ( ! @unlink( $path ) ) {
+			return SB_Auth::error( 'sb_delete_failed', 'حذف فایل پشتیبان ممکن نشد.', 500 );
+		}
+
+		SB_Activity::log( 'backup_deleted', 'backup', 0, 'پشتیبان حذف شد: ' . $name );
+
+		return rest_ensure_response( array( 'ok' => true ) );
+	}
+
+	/**
+	 * به‌روزرسانی دسته‌ای افزونه‌ها، قالب‌ها و هسته.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function bulk_update( $request ) {
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		require_once ABSPATH . 'wp-admin/includes/misc.php';
+		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+		require_once ABSPATH . 'wp-admin/includes/update.php';
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+
+		if ( function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 300 );
+		}
+
+		$items = $request->get_param( 'items' );
+
+		if ( ! is_array( $items ) ) {
+			$items = array();
+		}
+
+		// حالت «همه»: فهرست بروزرسانی‌های فعلی را جمع کن.
+		if ( filter_var( $request->get_param( 'all' ), FILTER_VALIDATE_BOOLEAN ) ) {
+			wp_update_plugins();
+			wp_update_themes();
+
+			$plugins_t = get_site_transient( 'update_plugins' );
+			$themes_t  = get_site_transient( 'update_themes' );
+			$core_t    = get_site_transient( 'update_core' );
+
+			if ( $plugins_t && ! empty( $plugins_t->response ) ) {
+				foreach ( array_keys( $plugins_t->response ) as $file ) {
+					$items[] = array( 'kind' => 'plugin', 'slug' => $file );
+				}
+			}
+
+			if ( $themes_t && ! empty( $themes_t->response ) ) {
+				foreach ( array_keys( $themes_t->response ) as $stylesheet ) {
+					$items[] = array( 'kind' => 'theme', 'slug' => $stylesheet );
+				}
+			}
+
+			if ( $core_t && ! empty( $core_t->updates ) && 'upgrade' === $core_t->updates[0]->response ) {
+				$items[] = array( 'kind' => 'core', 'slug' => 'core' );
+			}
+		}
+
+		if ( empty( $items ) ) {
+			return SB_Auth::error( 'sb_no_updates', 'بروزرسانی‌ای برای انجام وجود ندارد.', 400 );
+		}
+
+		$results = array();
+
+		foreach ( array_slice( $items, 0, 50 ) as $item ) {
+			$kind = isset( $item['kind'] ) ? (string) $item['kind'] : '';
+			$slug = isset( $item['slug'] ) ? (string) $item['slug'] : '';
+
+			if ( ! in_array( $kind, array( 'plugin', 'theme', 'core' ), true ) || '' === $slug ) {
+				$results[] = array( 'kind' => $kind, 'slug' => $slug, 'ok' => false, 'message' => 'درخواست نامعتبر.' );
+				continue;
+			}
+
+			$skin     = new Automatic_Upgrader_Skin();
+			$messages = array();
+
+			if ( 'core' === $kind ) {
+				if ( ! current_user_can( 'update_core' ) ) {
+					$results[] = array( 'kind' => $kind, 'slug' => $slug, 'ok' => false, 'message' => 'اجازه به‌روزرسانی هسته را ندارید.' );
+					continue;
+				}
+				$upgrader = new Core_Upgrader( $skin );
+				$result   = $upgrader->upgrade( isset( $GLOBALS['wp_version'] ) ? $GLOBALS['wp_version'] : get_bloginfo( 'version' ) );
+			} elseif ( 'plugin' === $kind ) {
+				if ( ! current_user_can( 'update_plugins' ) ) {
+					$results[] = array( 'kind' => $kind, 'slug' => $slug, 'ok' => false, 'message' => 'اجازه به‌روزرسانی افزونه را ندارید.' );
+					continue;
+				}
+				$upgrader = new Plugin_Upgrader( $skin );
+				$result   = $upgrader->upgrade( $slug );
+			} else {
+				if ( ! current_user_can( 'update_themes' ) ) {
+					$results[] = array( 'kind' => $kind, 'slug' => $slug, 'ok' => false, 'message' => 'اجازه به‌روزرسانی قالب را ندارید.' );
+					continue;
+				}
+				$upgrader = new Theme_Upgrader( $skin );
+				$result   = $upgrader->upgrade( $slug );
+			}
+
+			if ( is_wp_error( $result ) ) {
+				$results[] = array( 'kind' => $kind, 'slug' => $slug, 'ok' => false, 'message' => $result->get_error_message() );
+			} elseif ( empty( $result ) || true !== $result ) {
+				foreach ( (array) $skin->get_upgrade_messages() as $message ) {
+					$messages[] = wp_strip_all_tags( (string) $message );
+				}
+				$results[] = array( 'kind' => $kind, 'slug' => $slug, 'ok' => false, 'message' => implode( ' ', array_slice( $messages, -2 ) ) ?: 'بروزرسانی ناموفق بود.' );
+			} else {
+				SB_Activity::log( 'update_applied', $kind, 0, sprintf( 'بروزرسانی %s انجام شد: %s', $kind, $slug ) );
+				$results[] = array( 'kind' => $kind, 'slug' => $slug, 'ok' => true, 'message' => 'به‌روزرسانی شد.' );
+			}
+		}
+
+		wp_update_plugins();
+		wp_update_themes();
+
+		$done   = count( array_filter( $results, static function ( $row ) { return $row['ok']; } ) );
+		$failed = count( $results ) - $done;
+
+		return rest_ensure_response(
+			array(
+				'ok'      => $failed === 0,
+				'results' => $results,
+				'updated' => $done,
+				'failed'  => $failed,
+				'message' => $done . ' مورد به‌روزرسانی شد' . ( $failed ? ' و ' . $failed . ' ناموفق بود.' : '.' ),
+			)
+		);
 	}
 
 	/**

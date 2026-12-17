@@ -37,9 +37,27 @@ class SB_Media {
 			$args['s'] = sanitize_text_field( $search );
 		}
 
-		$mime = (string) $request->get_param( 'mime' );
-		if ( 'image' === $mime ) {
-			$args['post_mime_type'] = 'image';
+		$mime  = (string) $request->get_param( 'mime' );
+		$mimes = array(
+			'image'    => 'image',
+			'video'    => 'video',
+			'audio'    => 'audio',
+			'document' => array(
+				'application/pdf',
+				'application/msword',
+				'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+				'application/vnd.ms-excel',
+				'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+				'application/zip',
+				'text/csv',
+				'text/plain',
+			),
+		);
+		if ( isset( $mimes[ $mime ] ) ) {
+			$args['post_mime_type'] = $mimes[ $mime ];
+		} elseif ( 'other' === $mime ) {
+			// غیر از تصویر/ویدیو/صدا.
+			$args['post_mime_type'] = 'application';
 		}
 
 		$query = new WP_Query( $args );
@@ -282,6 +300,135 @@ class SB_Media {
 			array_merge(
 				self::shape( get_post( $new_id ) ),
 				array( 'ok' => true, 'source_id' => $id, 'changes' => $changed )
+			)
+		);
+	}
+
+	/**
+	 * جزئیات یک فایل.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function show( $request ) {
+		$id   = (int) $request->get_param( 'id' );
+		$post = get_post( $id );
+
+		if ( ! $post || 'attachment' !== $post->post_type ) {
+			return SB_Auth::error( 'sb_not_found', 'فایل یافت نشد.', 404 );
+		}
+
+		$data           = self::shape( $post );
+		$data['caption'] = $post->post_excerpt;
+		$data['description'] = $post->post_content;
+		$data['author']  = get_the_author_meta( 'display_name', (int) $post->post_author );
+		$data['date']    = $post->post_date_gmt;
+		$data['path']    = current_user_can( 'upload_files' ) ? (string) get_attached_file( $id ) : '';
+		$data['parent']  = (int) $post->post_parent;
+		$data['can_edit']= current_user_can( 'edit_post', $id );
+
+		return rest_ensure_response( $data );
+	}
+
+	/**
+	 * ویرایش عنوان، متن جایگزین، توضیح و توضیح کوتاه فایل.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function update( $request ) {
+		$id   = (int) $request->get_param( 'id' );
+		$post = get_post( $id );
+
+		if ( ! $post || 'attachment' !== $post->post_type ) {
+			return SB_Auth::error( 'sb_not_found', 'فایل یافت نشد.', 404 );
+		}
+
+		if ( ! current_user_can( 'edit_post', $id ) ) {
+			return SB_Auth::error( 'sb_forbidden', 'اجازه ویرایش این فایل را ندارید.', 403 );
+		}
+
+		$data = array( 'ID' => $id );
+
+		$title = $request->get_param( 'title' );
+		if ( null !== $title ) {
+			$data['post_title'] = sanitize_text_field( (string) $title );
+		}
+
+		$caption = $request->get_param( 'caption' );
+		if ( null !== $caption ) {
+			$data['post_excerpt'] = sanitize_textarea_field( (string) $caption );
+		}
+
+		$description = $request->get_param( 'description' );
+		if ( null !== $description ) {
+			$data['post_content'] = wp_kses_post( (string) $description );
+		}
+
+		if ( count( $data ) > 1 ) {
+			$result = wp_update_post( $data, true );
+			if ( is_wp_error( $result ) ) {
+				return SB_Auth::error( 'sb_failed', $result->get_error_message(), 400 );
+			}
+		}
+
+		$alt = $request->get_param( 'alt' );
+		if ( null !== $alt ) {
+			update_post_meta( $id, '_wp_attachment_image_alt', sanitize_text_field( (string) $alt ) );
+		}
+
+		SB_Activity::log( 'media_updated', 'attachment', $id, 'مشخصات فایل ویرایش شد' );
+
+		return rest_ensure_response( self::shape( get_post( $id ) ) );
+	}
+
+	/**
+	 * حذف دسته‌ای فایل‌ها.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function bulk( $request ) {
+		if ( ! current_user_can( 'upload_files' ) ) {
+			return SB_Auth::error( 'sb_forbidden', 'اجازه حذف فایل‌ها را ندارید.', 403 );
+		}
+
+		$ids = $request->get_param( 'ids' );
+
+		if ( is_string( $ids ) ) {
+			$ids = array_values( array_filter( array_map( 'intval', explode( ',', $ids ) ) ) );
+		}
+
+		if ( ! is_array( $ids ) || empty( $ids ) ) {
+			return SB_Auth::error( 'sb_no_ids', 'فایلی انتخاب نشده است.', 400 );
+		}
+
+		$done   = 0;
+		$failed = 0;
+
+		foreach ( array_slice( array_map( 'intval', $ids ), 0, 50 ) as $id ) {
+			$post = get_post( $id );
+
+			if ( ! $post || 'attachment' !== $post->post_type || ! current_user_can( 'delete_post', $id ) ) {
+				$failed++;
+				continue;
+			}
+
+			if ( wp_delete_attachment( $id, true ) ) {
+				$done++;
+			} else {
+				$failed++;
+			}
+		}
+
+		SB_Activity::log( 'media_bulk_deleted', 'attachment', 0, 'حذف دسته‌ای فایل‌ها: ' . $done . ' مورد' );
+
+		return rest_ensure_response(
+			array(
+				'ok'      => $failed === 0,
+				'done'    => $done,
+				'failed'  => $failed,
+				'message' => $done . ' فایل حذف شد' . ( $failed ? ' و ' . $failed . ' ناموفق بود.' : '.' ),
 			)
 		);
 	}

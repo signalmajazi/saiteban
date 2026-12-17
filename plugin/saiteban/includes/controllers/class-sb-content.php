@@ -48,6 +48,11 @@ class SB_Content {
 			$args['cat'] = $category;
 		}
 
+		$lang = sanitize_key( (string) $request->get_param( 'lang' ) );
+		if ( '' !== $lang ) {
+			$args['lang'] = $lang;
+		}
+
 		$query = new WP_Query( $args );
 
 		$items = array();
@@ -57,13 +62,51 @@ class SB_Content {
 
 		return rest_ensure_response(
 			array(
-				'items'    => $items,
-				'total'    => (int) $query->found_posts,
-				'pages'    => (int) $query->max_num_pages,
-				'page'     => $paging['page'],
-				'per_page' => $paging['per_page'],
+				'items'     => $items,
+				'total'     => (int) $query->found_posts,
+				'pages'     => (int) $query->max_num_pages,
+				'page'      => $paging['page'],
+				'per_page'  => $paging['per_page'],
+				'languages' => self::languages(),
+				'lang'      => $lang,
 			)
 		);
+	}
+
+	/**
+	 * زبان‌های فعال سایت (Polylang یا WPML) برای فیلتر فهرست.
+	 *
+	 * @return array
+	 */
+	public static function languages() {
+		$out = array();
+
+		if ( function_exists( 'pll_languages_list' ) ) {
+			$langs = pll_languages_list( array( 'fields' => '' ) );
+			foreach ( (array) $langs as $lang ) {
+				if ( is_object( $lang ) ) {
+					$out[] = array(
+						'slug' => (string) $lang->slug,
+						'name' => (string) $lang->name,
+					);
+				} elseif ( is_array( $lang ) ) {
+					$out[] = array(
+						'slug' => (string) ( $lang['slug'] ?? '' ),
+						'name' => (string) ( $lang['name'] ?? ( $lang['slug'] ?? '' ) ),
+					);
+				}
+			}
+		} elseif ( defined( 'ICL_SITEPRESS_VERSION' ) && function_exists( 'apply_filters' ) ) {
+			$langs = apply_filters( 'wpml_active_languages', null, array( 'skip_missing' => 0 ) );
+			foreach ( (array) $langs as $code => $lang ) {
+				$out[] = array(
+					'slug' => is_array( $lang ) ? (string) ( $lang['language_code'] ?? $code ) : (string) $code,
+					'name' => is_array( $lang ) ? (string) ( $lang['translated_name'] ?? ( $lang['native_name'] ?? $code ) ) : (string) $code,
+				);
+			}
+		}
+
+		return $out;
 	}
 
 	/**
@@ -466,6 +509,281 @@ class SB_Content {
 		SB_Activity::log( 'revision_restored', $post->post_type, $post_id, 'نسخه قبلی نوشته بازگردانده شد' );
 
 		return rest_ensure_response( self::shape( get_post( $post_id ), true ) );
+	}
+
+	/**
+	 * عملیات دسته‌ای روی نوشته‌ها.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function bulk( $request ) {
+		$action = (string) $request->get_param( 'action' );
+		$ids    = $request->get_param( 'ids' );
+
+		if ( is_string( $ids ) ) {
+			$ids = array_values( array_filter( array_map( 'intval', explode( ',', $ids ) ) ) );
+		}
+
+		if ( ! is_array( $ids ) || empty( $ids ) ) {
+			return SB_Auth::error( 'sb_no_ids', 'نوشته‌ای انتخاب نشده است.', 400 );
+		}
+
+		$statuses = array( 'publish', 'draft', 'pending', 'private' );
+		$actions  = array( 'trash', 'restore', 'delete', 'status' );
+
+		if ( ! in_array( $action, $actions, true ) ) {
+			return SB_Auth::error( 'sb_bad_action', 'عملیات نامعتبر است.', 400 );
+		}
+
+		$status = (string) $request->get_param( 'status' );
+
+		if ( 'status' === $action && ! in_array( $status, $statuses, true ) ) {
+			return SB_Auth::error( 'sb_bad_status', 'وضعیت معتبر نیست.', 400 );
+		}
+
+		$done   = 0;
+		$failed = 0;
+
+		foreach ( array_slice( array_map( 'intval', $ids ), 0, 100 ) as $id ) {
+			$post = get_post( $id );
+
+			if ( ! $post ) {
+				$failed++;
+				continue;
+			}
+
+			if ( 'delete' === $action || 'trash' === $action ) {
+				if ( ! current_user_can( 'delete_post', $id ) ) {
+					$failed++;
+					continue;
+				}
+				$result = 'delete' === $action ? wp_delete_post( $id, true ) : wp_trash_post( $id );
+			} elseif ( 'restore' === $action ) {
+				if ( ! current_user_can( 'edit_post', $id ) || 'trash' !== $post->post_status ) {
+					$failed++;
+					continue;
+				}
+				$result = wp_untrash_post( $id );
+			} else {
+				if ( ! current_user_can( 'edit_post', $id ) ) {
+					$failed++;
+					continue;
+				}
+				$result = wp_update_post( array( 'ID' => $id, 'post_status' => $status ), true );
+			}
+
+			if ( $result && ! is_wp_error( $result ) ) {
+				$done++;
+			} else {
+				$failed++;
+			}
+		}
+
+		SB_Activity::log( 'post_bulk', 'post', 0, 'عملیات دسته‌ای محتوا: ' . $action . ' (' . $done . ' موفق)' );
+
+		return rest_ensure_response(
+			array(
+				'ok'      => $failed === 0,
+				'done'    => $done,
+				'failed'  => $failed,
+				'message' => $done . ' نوشته پردازش شد' . ( $failed ? ' و ' . $failed . ' ناموفق بود.' : '.' ),
+			)
+		);
+	}
+
+	/**
+	 * تکثیر یک نوشته به‌صورت پیش‌نویس.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function duplicate( $request ) {
+		$post_id = (int) $request->get_param( 'id' );
+		$post    = get_post( $post_id );
+
+		if ( ! $post ) {
+			return SB_Auth::error( 'sb_not_found', 'نوشته یافت نشد.', 404 );
+		}
+
+		if ( ! current_user_can( 'edit_post', $post_id ) ) {
+			return SB_Auth::error( 'sb_forbidden', 'اجازه تکثیر این نوشته را ندارید.', 403 );
+		}
+
+		$new_id = wp_insert_post(
+			array(
+				'post_type'    => $post->post_type,
+				'post_status'  => 'draft',
+				'post_title'   => $post->post_title ? $post->post_title . ' (کپی)' : '(کپی)',
+				'post_content' => $post->post_content,
+				'post_excerpt' => $post->post_excerpt,
+				'post_author'  => get_current_user_id(),
+				'post_parent'  => $post->post_parent,
+				'menu_order'   => $post->menu_order,
+			),
+			true
+		);
+
+		if ( is_wp_error( $new_id ) ) {
+			return $new_id;
+		}
+
+		$skip = array( '_edit_lock', '_edit_last', '_wp_old_slug', '_wp_trash_meta_status', '_wp_trash_meta_time' );
+		foreach ( (array) get_post_meta( $post_id ) as $key => $values ) {
+			if ( in_array( $key, $skip, true ) ) {
+				continue;
+			}
+			foreach ( (array) $values as $value ) {
+				update_post_meta( $new_id, $key, maybe_unserialize( $value ) );
+			}
+		}
+
+		foreach ( (array) get_object_taxonomies( $post->post_type, 'names' ) as $taxonomy ) {
+			if ( 'post_format' === $taxonomy ) {
+				continue;
+			}
+			$terms = wp_get_object_terms( $post_id, $taxonomy, array( 'fields' => 'ids' ) );
+			if ( ! is_wp_error( $terms ) && $terms ) {
+				wp_set_object_terms( $new_id, array_map( 'intval', $terms ), $taxonomy );
+			}
+		}
+
+		SB_Activity::log( 'post_duplicated', $post->post_type, (int) $new_id, 'نوشته تکثیر شد: ' . get_the_title( $post_id ) );
+
+		return rest_ensure_response( self::shape( get_post( $new_id ), true ) );
+	}
+
+	/**
+	 * خروجی CSV از فهرست نوشته‌ها.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response
+	 */
+	public static function export_csv( $request ) {
+		$type   = self::safe_type( (string) $request->get_param( 'type' ) );
+		$status = (string) $request->get_param( 'status' );
+
+		$args = array(
+			'post_type'        => $type,
+			'post_status'      => self::statuses_for( $status ),
+			'posts_per_page'   => 2000,
+			'orderby'          => 'date',
+			'order'            => 'DESC',
+			'suppress_filters' => false,
+			'no_found_rows'    => true,
+		);
+
+		$search = (string) $request->get_param( 'search' );
+		if ( '' !== $search ) {
+			$args['s'] = sanitize_text_field( $search );
+		}
+
+		$category = (int) $request->get_param( 'category' );
+		if ( $category > 0 ) {
+			$args['cat'] = $category;
+		}
+
+		$query = new WP_Query( $args );
+		$fh    = fopen( 'php://temp', 'r+' );
+
+		fputcsv( $fh, array( 'ID', 'عنوان', 'وضعیت', 'تاریخ', 'نویسنده', 'دسته‌ها', 'برچسب‌ها', 'پیوند' ) );
+
+		foreach ( $query->posts as $post ) {
+			$cats = wp_get_post_terms( $post->ID, 'category', array( 'fields' => 'names' ) );
+			$tags = wp_get_post_terms( $post->ID, 'post_tag', array( 'fields' => 'names' ) );
+			$author = get_userdata( (int) $post->post_author );
+
+			fputcsv(
+				$fh,
+				array(
+					$post->ID,
+					get_the_title( $post ),
+					$post->post_status,
+					$post->post_date,
+					$author ? $author->display_name : '',
+					is_wp_error( $cats ) ? '' : implode( '، ', $cats ),
+					is_wp_error( $tags ) ? '' : implode( '، ', $tags ),
+					get_permalink( $post ),
+				)
+			);
+		}
+
+		rewind( $fh );
+		$csv = "\xEF\xBB\xBF" . stream_get_contents( $fh );
+		fclose( $fh );
+
+		return rest_ensure_response(
+			array(
+				'filename' => $type . '-' . gmdate( 'Ymd-His' ) . '.csv',
+				'count'    => count( $query->posts ),
+				'csv'      => $csv,
+			)
+		);
+	}
+
+	/**
+	 * ویرایش یک ترم (نام، نامک، توضیح، والد).
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function update_term( $request ) {
+		$term_id = (int) $request->get_param( 'term' );
+		$term    = $term_id > 0 ? get_term( $term_id ) : null;
+
+		if ( ! $term || is_wp_error( $term ) ) {
+			return SB_Auth::error( 'sb_not_found', 'ترم پیدا نشد.', 404 );
+		}
+
+		$taxonomy_object = get_taxonomy( $term->taxonomy );
+
+		if ( $taxonomy_object && ! current_user_can( $taxonomy_object->cap->manage_terms ) ) {
+			return SB_Auth::error( 'sb_forbidden', 'اجازه ویرایش این ترم را ندارید.', 403 );
+		}
+
+		$data = array();
+
+		if ( $request->has_param( 'name' ) ) {
+			$name = sanitize_text_field( (string) $request->get_param( 'name' ) );
+			if ( '' === $name ) {
+				return SB_Auth::error( 'sb_no_name', 'نام ترم را بنویسید.', 400 );
+			}
+			$data['name'] = $name;
+		}
+
+		if ( $request->has_param( 'slug' ) ) {
+			$data['slug'] = sanitize_title( (string) $request->get_param( 'slug' ) );
+		}
+
+		if ( $request->has_param( 'description' ) ) {
+			$data['description'] = sanitize_textarea_field( (string) $request->get_param( 'description' ) );
+		}
+
+		if ( $request->has_param( 'parent' ) ) {
+			$data['parent'] = max( 0, (int) $request->get_param( 'parent' ) );
+		}
+
+		$result = wp_update_term( $term_id, $term->taxonomy, $data );
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		$fresh = get_term( $term_id, $term->taxonomy );
+
+		SB_Activity::log( 'term_updated', 'term', $term_id, 'ترم ویرایش شد: ' . ( $fresh && ! is_wp_error( $fresh ) ? $fresh->name : $term->name ) );
+
+		return rest_ensure_response(
+			array(
+				'ok'          => true,
+				'id'          => $term_id,
+				'name'        => $fresh && ! is_wp_error( $fresh ) ? $fresh->name : '',
+				'slug'        => $fresh && ! is_wp_error( $fresh ) ? $fresh->slug : '',
+				'description' => $fresh && ! is_wp_error( $fresh ) ? $fresh->description : '',
+				'parent'      => $fresh && ! is_wp_error( $fresh ) ? (int) $fresh->parent : 0,
+				'taxonomy'    => $term->taxonomy,
+			)
+		);
 	}
 
 	/**
