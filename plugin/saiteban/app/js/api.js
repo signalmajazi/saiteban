@@ -10,6 +10,38 @@
 		onUnauthorized: null
 	};
 
+	/*
+	 * کش کوتاه‌مدت پاسخ‌های خواندنی:
+	 * جابه‌جایی بین بخش‌ها بدون درخواست تازه و بدون قفل‌شدن روی پاسخ تکراری سریع‌تر می‌شود.
+	 * هر تغییر (POST/PUT/DELETE/آپلود) کل کش را پاک می‌کند تا داده کهنه نمایش داده نشود.
+	 */
+	var GET_CACHE_TTL = 15000;
+	var getCache = {};
+	var getInflight = {};
+
+	function getCacheKey(path, query) {
+		if (!API.site || !API.site.deviceId) {
+			return '';
+		}
+
+		if (path === '/me' || path === '/notifications' || path.indexOf('/pair') === 0 || path.indexOf('/login') === 0) {
+			return '';
+		}
+
+		var siteKey = API.site.id || API.site.base || '';
+
+		try {
+			return siteKey + '|' + path + '|' + JSON.stringify(query || {});
+		} catch (error) {
+			return '';
+		}
+	}
+
+	API.clearCache = function () {
+		getCache = {};
+		getInflight = {};
+	};
+
 	/* سازگاری با کدهای قدیمی. */
 	Object.defineProperty(API, 'connection', {
 		get: function () {
@@ -471,6 +503,10 @@
 
 				rememberTransport(result.transport);
 
+				if (method !== 'GET') {
+					API.clearCache();
+				}
+
 				return result.data;
 			} catch (error) {
 				lastError = error;
@@ -493,6 +529,37 @@
 	}
 
 	API.get = function (path, query) {
+		var key = getCacheKey(path, query);
+
+		if (!key) {
+			return request('GET', path, { query: query });
+		}
+
+		var hit = getCache[key];
+
+		if (hit && Date.now() - hit.time < GET_CACHE_TTL) {
+			return Promise.resolve(hit.data);
+		}
+
+		if (getInflight[key]) {
+			return getInflight[key];
+		}
+
+		var pending = request('GET', path, { query: query }).then(function (data) {
+			delete getInflight[key];
+			getCache[key] = { time: Date.now(), data: data };
+			return data;
+		}, function (error) {
+			delete getInflight[key];
+			throw error;
+		});
+
+		getInflight[key] = pending;
+
+		return pending;
+	};
+	API.getFresh = function (path, query) {
+		API.clearCache();
 		return request('GET', path, { query: query });
 	};
 	API.post = function (path, body) {
