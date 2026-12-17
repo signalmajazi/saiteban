@@ -103,7 +103,7 @@ public class MainActivity extends Activity {
 		settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
 
 		// نشانه‌گذاری تا خود اپ بداند داخل APK اجرا می‌شود.
-		settings.setUserAgentString(settings.getUserAgentString() + " SitebanApp/2.10.0");
+		settings.setUserAgentString(settings.getUserAgentString() + " SitebanApp/2.11.0");
 
 		// پل بومی برای اثر انگشت/چهره (WebView خودش WebAuthn ندارد).
 		webView.addJavascriptInterface(new NativeBridge(), "SitebanNative");
@@ -240,13 +240,70 @@ public class MainActivity extends Activity {
 
 				filePathCallback = callback;
 
+				// نوع فایل درخواستی صفحه (accept) را می‌خوانیم.
+				//
+				// قبلاً همیشه «image/*» باز می‌شد و برای همین آپلود zip افزونه
+				// فقط عکس‌ها را نشان می‌داد و فایل zip قابل انتخاب نبود.
+				// حالا اگر صفحه فقط عکس خواسته باشد گالری عکس باز می‌شود و
+				// در غیر این صورت مدیر فایل با همه نوع فایل باز می‌شود.
+				boolean imagesOnly = true;
+				boolean hasAccept = false;
+				String[] accept = params != null ? params.getAcceptTypes() : null;
+
+				if (accept != null) {
+					for (String raw : accept) {
+						if (raw == null) {
+							continue;
+						}
+
+						for (String part : raw.split(",")) {
+							String type = part.trim().toLowerCase(Locale.US);
+
+							if (type.isEmpty()) {
+								continue;
+							}
+
+							hasAccept = true;
+
+							boolean isImage = type.equals("image/*") || type.startsWith("image/");
+
+							// پسوندهایی مثل .zip یا .pdf یعنی فایل غیرتصویری.
+							if (!isImage) {
+								imagesOnly = false;
+							}
+						}
+					}
+				}
+
+				if (!hasAccept) {
+					imagesOnly = false;
+				}
+
+				boolean multiple = params != null && params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE;
+
 				Intent picker = new Intent(Intent.ACTION_GET_CONTENT);
 				picker.addCategory(Intent.CATEGORY_OPENABLE);
-				picker.setType("image/*");
-				picker.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false);
+				picker.setType(imagesOnly ? "image/*" : "*/*");
+				picker.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);
+
+				if (!imagesOnly) {
+					// بعضی مدیرهای فایل با فیلتر MIME فایل zip را پنهان می‌کنند؛
+					// همه فایل‌ها نمایش داده می‌شوند و بررسی نوع در خود صفحه انجام می‌شود.
+					picker.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
+						"application/zip",
+						"application/x-zip-compressed",
+						"application/octet-stream",
+						"application/pdf",
+						"text/*",
+						"image/*"
+					});
+				}
 
 				try {
-					startActivityForResult(Intent.createChooser(picker, "انتخاب تصویر"), FILE_CHOOSER_REQUEST);
+					startActivityForResult(
+						Intent.createChooser(picker, imagesOnly ? "انتخاب تصویر" : "انتخاب فایل"),
+						FILE_CHOOSER_REQUEST
+					);
 					return true;
 				} catch (ActivityNotFoundException error) {
 					filePathCallback = null;
@@ -501,7 +558,7 @@ public class MainActivity extends Activity {
 		 */
 		@JavascriptInterface
 		public String version() {
-			return "2.10.0";
+			return "2.11.0";
 		}
 	}
 
@@ -616,8 +673,18 @@ public class MainActivity extends Activity {
 			if (filePathCallback != null) {
 				Uri[] results = null;
 
-				if (resultCode == RESULT_OK && data != null && data.getData() != null) {
-					results = new Uri[] { data.getData() };
+				if (resultCode == RESULT_OK && data != null) {
+					android.content.ClipData clip = data.getClipData();
+
+					if (clip != null && clip.getItemCount() > 0) {
+						results = new Uri[clip.getItemCount()];
+
+						for (int i = 0; i < clip.getItemCount(); i++) {
+							results[i] = clip.getItemAt(i).getUri();
+						}
+					} else if (data.getData() != null) {
+						results = new Uri[] { data.getData() };
+					}
 				}
 
 				filePathCallback.onReceiveValue(results);
