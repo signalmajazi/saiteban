@@ -489,6 +489,15 @@
 				rows.push(row(theme.name, theme.current + ' → ' + theme.new, canAdmin ? { kind: 'theme', slug: theme.slug } : null));
 			});
 
+			(data.translations || []).forEach(function (translation) {
+				var lang = translation.language === 'fa_IR' ? 'فارسی' : translation.language;
+				rows.push(row(
+					'ترجمه ' + lang + ' — ' + translation.name,
+					'نسخه ' + (translation.version || 'جدید'),
+					canAdmin ? { kind: 'translation', slug: translation.id } : null
+				));
+			});
+
 			if (!rows.length) {
 				body.innerHTML = '<p class="small muted">همه‌چیز به‌روز است.</p>';
 				return;

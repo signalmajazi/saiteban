@@ -196,6 +196,108 @@ class SB_Health {
 	}
 
 	/**
+	 * فهرست به‌روزرسانی‌های ترجمه (بسته‌های زبانی).
+	 *
+	 * @return array
+	 */
+	private static function translation_updates() {
+		require_once ABSPATH . 'wp-admin/includes/update.php';
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+
+		$installed_plugins = get_plugins();
+		$installed_themes  = wp_get_themes();
+		$items             = array();
+
+		foreach ( (array) wp_get_translation_updates() as $update ) {
+			$type     = isset( $update->type ) ? (string) $update->type : '';
+			$slug     = isset( $update->slug ) ? (string) $update->slug : '';
+			$language = isset( $update->language ) ? (string) $update->language : '';
+
+			if ( '' === $type || '' === $language ) {
+				continue;
+			}
+
+			$name = 'هسته وردپرس';
+
+			if ( 'plugin' === $type ) {
+				$name = $slug;
+				foreach ( $installed_plugins as $file => $data ) {
+					$dir = dirname( $file ) === '.' ? basename( $file, '.php' ) : dirname( $file );
+					if ( $dir === $slug ) {
+						$name = $data['Name'];
+						break;
+					}
+				}
+			} elseif ( 'theme' === $type ) {
+				$name = isset( $installed_themes[ $slug ] ) ? $installed_themes[ $slug ]->get( 'Name' ) : $slug;
+			}
+
+			$items[] = array(
+				'id'       => $type . ':' . $slug . ':' . $language,
+				'type'     => $type,
+				'slug'     => $slug,
+				'language' => $language,
+				'name'     => $name,
+				'version'  => isset( $update->version ) ? (string) $update->version : '',
+			);
+		}
+
+		return $items;
+	}
+
+	/**
+	 * پیدا کردن بسته ترجمه با شناسه.
+	 *
+	 * @param string $id شناسه type:slug:language.
+	 * @return object|null
+	 */
+	private static function find_translation_update( $id ) {
+		foreach ( (array) wp_get_translation_updates() as $update ) {
+			$type     = isset( $update->type ) ? (string) $update->type : '';
+			$slug     = isset( $update->slug ) ? (string) $update->slug : '';
+			$language = isset( $update->language ) ? (string) $update->language : '';
+
+			if ( $type . ':' . $slug . ':' . $language === $id ) {
+				return $update;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * اجرای یک بسته ترجمه.
+	 *
+	 * @param object $update بسته ترجمه.
+	 * @param array  $messages پیام‌ها.
+	 * @return true|WP_Error
+	 */
+	private static function run_translation_update( $update, &$messages ) {
+		$skin     = new Automatic_Upgrader_Skin();
+		$upgrader = new Language_Pack_Upgrader( $skin );
+		$result   = $upgrader->bulk_upgrade( array( $update ) );
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		$single = is_array( $result ) ? reset( $result ) : $result;
+
+		if ( is_wp_error( $single ) ) {
+			return $single;
+		}
+
+		if ( true !== $single ) {
+			foreach ( (array) $skin->get_upgrade_messages() as $message ) {
+				$messages[] = wp_strip_all_tags( (string) $message );
+			}
+			return new WP_Error( 'sb_translation_failed', implode( ' ', array_slice( $messages, -2 ) ) ?: 'به‌روزرسانی ترجمه ناموفق بود.' );
+		}
+
+		return true;
+	}
+
+	/**
 	 * لیست بروزرسانی‌های موجود.
 	 *
 	 * @param WP_REST_Request $request درخواست.
@@ -207,6 +309,7 @@ class SB_Health {
 
 		wp_update_plugins();
 		wp_update_themes();
+		wp_version_check();
 
 		$plugins_t = get_site_transient( 'update_plugins' );
 		$themes_t  = get_site_transient( 'update_themes' );
@@ -251,12 +354,15 @@ class SB_Health {
 			);
 		}
 
+		$translations = self::translation_updates();
+
 		return rest_ensure_response(
 			array(
-				'core'    => $core,
-				'plugins' => $plugins,
-				'themes'  => $themes,
-				'total'   => count( $plugins ) + count( $themes ) + ( $core ? 1 : 0 ),
+				'core'         => $core,
+				'plugins'      => $plugins,
+				'themes'       => $themes,
+				'translations' => $translations,
+				'total'        => count( $plugins ) + count( $themes ) + count( $translations ) + ( $core ? 1 : 0 ),
 				'backup_enabled' => (bool) SB_Settings::get( 'backup_before_update', 1 ),
 			)
 		);
@@ -272,7 +378,7 @@ class SB_Health {
 		$kind = (string) $request->get_param( 'kind' );
 		$slug = (string) $request->get_param( 'slug' );
 
-		if ( ! in_array( $kind, array( 'plugin', 'theme', 'core' ), true ) ) {
+		if ( ! in_array( $kind, array( 'plugin', 'theme', 'core', 'translation' ), true ) ) {
 			return SB_Auth::error( 'sb_bad_kind', 'نوع بروزرسانی نامعتبر است.', 400 );
 		}
 
@@ -283,12 +389,46 @@ class SB_Health {
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 
 		$backup = null;
-		if ( SB_Settings::get( 'backup_before_update', 1 ) && 'core' !== $kind ) {
+		if ( SB_Settings::get( 'backup_before_update', 1 ) && ! in_array( $kind, array( 'core', 'translation' ), true ) ) {
 			$backup = self::backup( $kind, $slug );
 		}
 
 		$skin     = new Automatic_Upgrader_Skin();
 		$messages = array();
+
+		if ( 'translation' === $kind ) {
+			if ( ! current_user_can( 'update_languages' ) && ! current_user_can( 'manage_options' ) ) {
+				return SB_Auth::error( 'sb_forbidden', 'اجازه به‌روزرسانی ترجمه‌ها را ندارید.', 403 );
+			}
+
+			$translation = self::find_translation_update( $slug );
+
+			if ( ! $translation ) {
+				return SB_Auth::error( 'sb_not_found', 'بسته ترجمه پیدا نشد.', 404 );
+			}
+
+			$result = self::run_translation_update( $translation, $messages );
+
+			if ( is_wp_error( $result ) ) {
+				return SB_Auth::error( 'sb_update_failed', $result->get_error_message(), 500 );
+			}
+
+			wp_update_plugins();
+			wp_update_themes();
+			wp_version_check();
+
+			SB_Activity::log( 'update_applied', 'translation', 0, sprintf( 'بروزرسانی ترجمه انجام شد: %s', $slug ) );
+
+			return rest_ensure_response(
+				array(
+					'ok'       => true,
+					'kind'     => $kind,
+					'slug'     => $slug,
+					'messages' => array_slice( $messages, -4 ),
+					'backup'   => null,
+				)
+			);
+		}
 
 		if ( 'plugin' === $kind ) {
 			$upgrader = new Plugin_Upgrader( $skin );
@@ -313,6 +453,7 @@ class SB_Health {
 
 		wp_update_plugins();
 		wp_update_themes();
+		wp_version_check();
 
 		SB_Activity::log( 'update_applied', $kind, 0, sprintf( 'بروزرسانی %s انجام شد: %s', $kind, $slug ) );
 
@@ -925,6 +1066,7 @@ class SB_Health {
 		if ( filter_var( $request->get_param( 'all' ), FILTER_VALIDATE_BOOLEAN ) ) {
 			wp_update_plugins();
 			wp_update_themes();
+			wp_version_check();
 
 			$plugins_t = get_site_transient( 'update_plugins' );
 			$themes_t  = get_site_transient( 'update_themes' );
@@ -945,6 +1087,10 @@ class SB_Health {
 			if ( $core_t && ! empty( $core_t->updates ) && 'upgrade' === $core_t->updates[0]->response ) {
 				$items[] = array( 'kind' => 'core', 'slug' => 'core' );
 			}
+
+			foreach ( self::translation_updates() as $translation ) {
+				$items[] = array( 'kind' => 'translation', 'slug' => $translation['id'] );
+			}
 		}
 
 		if ( empty( $items ) ) {
@@ -957,13 +1103,33 @@ class SB_Health {
 			$kind = isset( $item['kind'] ) ? (string) $item['kind'] : '';
 			$slug = isset( $item['slug'] ) ? (string) $item['slug'] : '';
 
-			if ( ! in_array( $kind, array( 'plugin', 'theme', 'core' ), true ) || '' === $slug ) {
+			if ( ! in_array( $kind, array( 'plugin', 'theme', 'core', 'translation' ), true ) || '' === $slug ) {
 				$results[] = array( 'kind' => $kind, 'slug' => $slug, 'ok' => false, 'message' => 'درخواست نامعتبر.' );
 				continue;
 			}
 
 			$skin     = new Automatic_Upgrader_Skin();
 			$messages = array();
+
+			if ( 'translation' === $kind ) {
+				if ( ! current_user_can( 'update_languages' ) && ! current_user_can( 'manage_options' ) ) {
+					$results[] = array( 'kind' => $kind, 'slug' => $slug, 'ok' => false, 'message' => 'اجازه به‌روزرسانی ترجمه‌ها را ندارید.' );
+					continue;
+				}
+				$translation = self::find_translation_update( $slug );
+				if ( ! $translation ) {
+					$results[] = array( 'kind' => $kind, 'slug' => $slug, 'ok' => false, 'message' => 'بسته ترجمه پیدا نشد.' );
+					continue;
+				}
+				$result = self::run_translation_update( $translation, $messages );
+				if ( true === $result ) {
+					SB_Activity::log( 'update_applied', $kind, 0, sprintf( 'بروزرسانی ترجمه انجام شد: %s', $slug ) );
+					$results[] = array( 'kind' => $kind, 'slug' => $slug, 'ok' => true, 'message' => 'به‌روزرسانی شد.' );
+				} else {
+					$results[] = array( 'kind' => $kind, 'slug' => $slug, 'ok' => false, 'message' => $result->get_error_message() );
+				}
+				continue;
+			}
 
 			if ( 'core' === $kind ) {
 				if ( ! current_user_can( 'update_core' ) ) {
@@ -1003,6 +1169,7 @@ class SB_Health {
 
 		wp_update_plugins();
 		wp_update_themes();
+		wp_version_check();
 
 		$done   = count( array_filter( $results, static function ( $row ) { return $row['ok']; } ) );
 		$failed = count( $results ) - $done;
