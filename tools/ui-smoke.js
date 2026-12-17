@@ -44,8 +44,9 @@ const { window } = dom;
 /* ---------- بدل شبکه ---------- */
 
 const media = [
-	{ id: 11, title: 'پوستر ۱', url: BASE + '/a.jpg', thumb: BASE + '/a-300.jpg' },
-	{ id: 12, title: 'پوستر ۲', url: BASE + '/b.jpg', thumb: BASE + '/b-300.jpg' }
+	{ id: 11, title: 'پوستر ۱', url: BASE + '/a.jpg', thumb: BASE + '/a-300.jpg', kind: 'image', is_image: true, mime: 'image/jpeg', filesize: 1200 },
+	{ id: 12, title: 'پوستر ۲', url: BASE + '/b.jpg', thumb: BASE + '/b-300.jpg', kind: 'image', is_image: true, mime: 'image/jpeg', filesize: 2400 },
+	{ id: 13, title: 'تیزر', url: BASE + '/v.mp4', thumb: '', kind: 'video', is_video: true, mime: 'video/mp4', filesize: 9000000, duration: '01:20' }
 ];
 
 const routes = {
@@ -88,7 +89,7 @@ const routes = {
 			}
 		]
 	},
-	'/media': { items: media },
+	'/media': { items: media, total: 3, pages: 1, page: 1, counts: { all: 3, image: 2, video: 1, audio: 0, document: 0, other: 0 } },
 	'/types': {
 		items: [
 			{ slug: 'post', name: 'نوشته‌ها', count: 12 },
@@ -102,7 +103,7 @@ const routes = {
 			{ slug: 'genre', label: 'ژانرها', singular: 'ژانر', hierarchical: false, terms: [{ id: 7, name: 'اکشن', slug: 'action', count: 9 }] }
 		]
 	},
-	'/posts': { items: [], total: 0, pages: 1, page: 1 },
+	'/posts': { items: [], total: 0, pages: 1, page: 1, status_counts: { any: 17, publish: 12, draft: 3, pending: 1, future: 1, private: 0, trash: 2 } },
 	'/fields': { items: [] },
 	'/page-options': { pages: [{ id: 20, title: 'درباره', parent: 0 }], templates: [{ value: 'full-width.php', label: 'تمام‌عرض' }] },
 	'/site/settings': {
@@ -131,10 +132,25 @@ const routes = {
 };
 
 function payloadFor(url) {
-	const clean = url.replace(/^https?:\/\/[^/]+/, '').split('?')[0];
+	const raw = String(url);
+	const query = new URLSearchParams(raw.indexOf('?') > -1 ? raw.slice(raw.indexOf('?') + 1) : '');
+	// مسیر ممکن است در sb_route باشد (حالت پارامتر) یا در path.
+	const clean = raw.replace(/^https?:\/\/[^/]+/, '').split('?')[0];
 	const marker = '/saiteban/v1';
 	const index = clean.indexOf(marker);
-	const route = index === -1 ? clean : clean.slice(index + marker.length);
+	let route = index === -1 ? clean : clean.slice(index + marker.length);
+
+	if (route === '/' && query.get('sb_route')) {
+		route = '/' + String(query.get('sb_route')).replace(/^\/+/, '');
+	}
+
+	if (route === '/media' && query.get('mime')) {
+		const mime = query.get('mime');
+		return Object.assign({}, routes['/media'], {
+			items: media.filter((item) => item.kind === mime),
+			total: media.filter((item) => item.kind === mime).length
+		});
+	}
 
 	if (routes[route]) {
 		return routes[route];
@@ -191,7 +207,7 @@ window.scrollTo = () => {};
 
 const scripts = [
 	'icons.js', 'store.js', 'ui.js', 'image-editor.js', 'api.js', 'qr.js', 'lock.js', 'app.js',
-	'views-sale.js', 'editor.js', 'views-content.js', 'views-system.js', 'views-site.js'
+	'views-sale.js', 'views-store.js', 'editor.js', 'views-content.js', 'views-system.js', 'views-site.js'
 ];
 
 window.localStorage.setItem('sb.store.v2', JSON.stringify({
@@ -428,6 +444,38 @@ function check(label, condition) {
 
 	await go('#/media');
 	check('آپلود عکس اول صفحه است', app.innerHTML.indexOf('upload-media') < app.innerHTML.indexOf('media-search'));
+	check('تب‌های تفکیک رسانه با شمارش هست', app.querySelectorAll('.media-tabs .type-tab').length === 5);
+	check('شمارش تصویر و ویدیو داخل تب‌هاست', app.querySelector('.media-tabs [data-mime="image"] .type-count').textContent.trim() === window.UI.num(2) &&
+		app.querySelector('.media-tabs [data-mime="video"] .type-count').textContent.trim() === window.UI.num(1));
+	check('عکس‌ها و ویدیوها در بخش جدا آمده‌اند', !!app.querySelector('[data-media-section="image"] .media-item') &&
+		!!app.querySelector('[data-media-section="video"] .media-item.media-video'));
+	check('ویدیو به جای تصویر با آیکون ویدیو نشان داده شد', !app.querySelector('[data-media="13"] img') &&
+		!!app.querySelector('[data-media="13"] .media-kind'));
+
+	var videoCard = app.querySelector('[data-media="13"]');
+	if (videoCard) {
+		videoCard.dispatchEvent(new window.Event('click', { bubbles: true }));
+		await wait(250);
+		check('پنجره ویدیو پخش‌کننده ویدیو دارد', !!doc.querySelector('#sheet-host video'));
+		var backdrop = doc.querySelector('#sheet-host .sheet-backdrop');
+		if (backdrop) {
+			backdrop.dispatchEvent(new window.Event('click', { bubbles: true }));
+			await wait(120);
+		}
+	}
+
+	await go('#/media');
+	app.querySelector('.media-tabs [data-mime="video"]').dispatchEvent(new window.Event('click', { bubbles: true }));
+	await wait(500);
+	check('تب ویدیو فقط ویدیوها را نشان می‌دهد', app.querySelectorAll('.media-section').length === 1 &&
+		!!app.querySelector('[data-media="13"]') && !app.querySelector('[data-media="11"]'));
+
+	console.log('آمار داخل دکمه‌های بالای محتوا:');
+	await go('#/content');
+	check('تب‌های نوع محتوا آمار داخل خودشان دارند', app.querySelectorAll('.type-tabs .type-tab .type-count').length >= 3);
+	check('شمارش وضعیت‌ها داخل دکمه‌هاست', app.querySelector('.status-tabs [data-status="publish"] .seg-count') &&
+		app.querySelector('.status-tabs [data-status="publish"] .seg-count').textContent.trim() === window.UI.num(12));
+	check('شمارش همه بدون زباله‌دان درست است', app.querySelector('.status-tabs [data-status="any"] .seg-count').textContent.trim() === window.UI.num(17));
 
 	console.log('منوها و ویجت‌ها:');
 	await go('#/menus');
