@@ -225,7 +225,60 @@ class SB_Plugins {
 	}
 
 	/**
-	 * جست‌وجو در مخزن وردپرس.
+	 * فهرست دسته‌بندی‌های محبوب مخزن وردپرس.
+	 *
+	 * @return array
+	 */
+	public static function categories() {
+		return array(
+			array( 'slug' => 'woocommerce', 'label' => 'ووکامرس و فروشگاه' ),
+			array( 'slug' => 'ecommerce', 'label' => 'فروشگاهی' ),
+			array( 'slug' => 'seo', 'label' => 'سئو' ),
+			array( 'slug' => 'security', 'label' => 'امنیت' ),
+			array( 'slug' => 'cache', 'label' => 'کش و سرعت' ),
+			array( 'slug' => 'performance', 'label' => 'بهینه‌سازی' ),
+			array( 'slug' => 'backup', 'label' => 'پشتیبان‌گیری' ),
+			array( 'slug' => 'contact-form', 'label' => 'فرم تماس' ),
+			array( 'slug' => 'forms', 'label' => 'فرم‌ها' ),
+			array( 'slug' => 'gallery', 'label' => 'گالری و تصویر' ),
+			array( 'slug' => 'slider', 'label' => 'اسلایدر' ),
+			array( 'slug' => 'analytics', 'label' => 'آمار و تحلیل' ),
+			array( 'slug' => 'social-media', 'label' => 'شبکه‌های اجتماعی' ),
+			array( 'slug' => 'editor', 'label' => 'ویرایشگر' ),
+			array( 'slug' => 'page-builder', 'label' => 'صفحه‌ساز' ),
+			array( 'slug' => 'multilingual', 'label' => 'چندزبانه' ),
+			array( 'slug' => 'translation', 'label' => 'ترجمه' ),
+			array( 'slug' => 'email', 'label' => 'ایمیل و خبرنامه' ),
+			array( 'slug' => 'marketing', 'label' => 'بازاریابی' ),
+			array( 'slug' => 'payment', 'label' => 'پرداخت' ),
+			array( 'slug' => 'shipping', 'label' => 'ارسال' ),
+			array( 'slug' => 'menu', 'label' => 'منو' ),
+			array( 'slug' => 'widget', 'label' => 'ویجت' ),
+			array( 'slug' => 'accessibility', 'label' => 'دسترس‌پذیری' ),
+		);
+	}
+
+	/**
+	 * تب‌های مخزن.
+	 *
+	 * @return array
+	 */
+	public static function tabs() {
+		return array(
+			array( 'slug' => 'popular', 'label' => 'محبوب‌ترین' ),
+			array( 'slug' => 'new', 'label' => 'تازه‌ترین' ),
+			array( 'slug' => 'recommended', 'label' => 'پیشنهادی' ),
+			array( 'slug' => 'featured', 'label' => 'ویژه' ),
+			array( 'slug' => 'favorites', 'label' => 'محبوب وردپرس' ),
+			array( 'slug' => 'search', 'label' => 'جست‌وجو' ),
+		);
+	}
+
+	/**
+	 * جست‌وجو و مرور مخزن وردپرس.
+	 *
+	 * پشتیبانی از تب‌ها (محبوب، تازه، پیشنهادی، ویژه، محبوب وردپرس)،
+	 * دسته‌بندی‌ها، صفحه‌بندی و جست‌وجوی متنی؛ مثل بخش افزونه‌های خود وردپرس.
 	 *
 	 * @param WP_REST_Request $request درخواست.
 	 * @return WP_REST_Response|WP_Error
@@ -234,26 +287,68 @@ class SB_Plugins {
 		self::load();
 		require_once ABSPATH . 'wp-admin/includes/plugin-install.php';
 
-		$query = sanitize_text_field( (string) $request->get_param( 'q' ) );
+		$query    = sanitize_text_field( (string) $request->get_param( 'q' ) );
+		$tab      = sanitize_key( (string) $request->get_param( 'tab' ) );
+		$category = sanitize_key( (string) $request->get_param( 'category' ) );
+		$page     = max( 1, (int) $request->get_param( 'page' ) );
+		$per_page = (int) $request->get_param( 'per_page' );
+		$per_page = $per_page > 0 ? min( 48, max( 6, $per_page ) ) : 24;
 
-		if ( strlen( $query ) < 2 ) {
-			return rest_ensure_response( array( 'items' => array() ) );
+		$allowed_tabs = array( 'popular', 'new', 'recommended', 'featured', 'favorites', 'search' );
+
+		if ( '' === $tab || ! in_array( $tab, $allowed_tabs, true ) ) {
+			$tab = '' !== $query ? 'search' : 'popular';
 		}
 
-		$api = plugins_api(
-			'query_plugins',
-			array(
-				'search'   => $query,
-				'per_page' => 12,
-				'page'     => 1,
-				'fields'   => array(
-					'short_description' => true,
-					'icons'             => true,
-					'active_installs'   => true,
-					'rating'            => true,
-				),
-			)
+		$base = array(
+			'tabs'       => self::tabs(),
+			'categories' => self::categories(),
+			'tab'        => $tab,
+			'page'       => $page,
+			'per_page'   => $per_page,
 		);
+
+		if ( 'search' === $tab && strlen( $query ) < 2 ) {
+			return rest_ensure_response(
+				array_merge(
+					$base,
+					array( 'items' => array(), 'total' => 0, 'pages' => 0, 'has_more' => false )
+				)
+			);
+		}
+
+		$args = array(
+			'per_page' => $per_page,
+			'page'     => $page,
+			'fields'   => array(
+				'short_description' => true,
+				'icons'             => true,
+				'banners'           => true,
+				'active_installs'   => true,
+				'rating'            => true,
+				'num_ratings'       => true,
+				'tested'            => true,
+				'requires'          => true,
+				'requires_php'      => true,
+				'last_updated'      => true,
+			),
+		);
+
+		if ( 'search' === $tab ) {
+			$args['search'] = $query;
+		} else {
+			$args['browse'] = $tab;
+
+			if ( 'favorites' === $tab ) {
+				$args['user'] = 'wordpressdotorg';
+			}
+		}
+
+		if ( '' !== $category ) {
+			$args['tag'] = $category;
+		}
+
+		$api = plugins_api( 'query_plugins', $args );
 
 		if ( is_wp_error( $api ) ) {
 			return SB_Auth::error( 'sb_catalog_unavailable', 'دسترسی به مخزن وردپرس ممکن نشد: ' . $api->get_error_message(), 400 );
@@ -266,6 +361,11 @@ class SB_Plugins {
 			$slugs[] = dirname( $file ) === '.' ? basename( $file, '.php' ) : dirname( $file );
 		}
 
+		$updates = get_site_transient( 'update_plugins' );
+		$has_up  = ( $updates && ! empty( $updates->response ) ) ? array_keys( (array) $updates->response ) : array();
+
+		$active = array_flip( (array) get_option( 'active_plugins', array() ) );
+
 		$items = array();
 
 		foreach ( (array) $api->plugins as $plugin ) {
@@ -275,19 +375,51 @@ class SB_Plugins {
 				continue;
 			}
 
+			$installed_file = '';
+
+			foreach ( array_keys( $installed ) as $file ) {
+				$dir = dirname( $file ) === '.' ? basename( $file, '.php' ) : dirname( $file );
+				if ( $dir === $slug ) {
+					$installed_file = $file;
+					break;
+				}
+			}
+
 			$items[] = array(
-				'slug'        => $slug,
-				'name'        => wp_strip_all_tags( $plugin->name ),
-				'author'      => isset( $plugin->author ) ? wp_strip_all_tags( $plugin->author ) : '',
-				'description' => wp_strip_all_tags( isset( $plugin->short_description ) ? $plugin->short_description : '' ),
-				'rating'      => isset( $plugin->rating ) ? (int) $plugin->rating : 0,
-				'installs'    => isset( $plugin->active_installs ) ? (int) $plugin->active_installs : 0,
-				'icon'        => isset( $plugin->icons['1x'] ) ? $plugin->icons['1x'] : '',
-				'installed'   => in_array( $slug, $slugs, true ),
+				'slug'         => $slug,
+				'name'         => wp_strip_all_tags( (string) $plugin->name ),
+				'author'       => isset( $plugin->author ) ? wp_strip_all_tags( $plugin->author ) : '',
+				'description'  => wp_strip_all_tags( isset( $plugin->short_description ) ? $plugin->short_description : '' ),
+				'rating'       => isset( $plugin->rating ) ? (int) $plugin->rating : 0,
+				'num_ratings'  => isset( $plugin->num_ratings ) ? (int) $plugin->num_ratings : 0,
+				'installs'     => isset( $plugin->active_installs ) ? (int) $plugin->active_installs : 0,
+				'icon'         => isset( $plugin->icons['2x'] ) ? esc_url_raw( (string) $plugin->icons['2x'] ) : ( isset( $plugin->icons['1x'] ) ? esc_url_raw( (string) $plugin->icons['1x'] ) : ( isset( $plugin->icons['svg'] ) ? esc_url_raw( (string) $plugin->icons['svg'] ) : '' ) ),
+				'banner'       => isset( $plugin->banners['low'] ) ? esc_url_raw( (string) $plugin->banners['low'] ) : ( isset( $plugin->banners['high'] ) ? esc_url_raw( (string) $plugin->banners['high'] ) : '' ),
+				'tested'       => isset( $plugin->tested ) ? (string) $plugin->tested : '',
+				'requires'     => isset( $plugin->requires ) ? (string) $plugin->requires : '',
+				'requires_php' => isset( $plugin->requires_php ) ? (string) $plugin->requires_php : '',
+				'last_updated' => isset( $plugin->last_updated ) ? (string) $plugin->last_updated : '',
+				'installed'    => '' !== $installed_file,
+				'active'       => '' !== $installed_file && isset( $active[ $installed_file ] ),
+				'file'         => $installed_file,
+				'has_update'   => '' !== $installed_file && in_array( $installed_file, $has_up, true ),
 			);
 		}
 
-		return rest_ensure_response( array( 'items' => $items ) );
+		$total = isset( $api->total ) ? (int) $api->total : count( $items );
+		$pages = isset( $api->pages ) ? (int) $api->pages : ( $total > 0 ? (int) ceil( $total / $per_page ) : 0 );
+
+		return rest_ensure_response(
+			array_merge(
+				$base,
+				array(
+					'items'    => $items,
+					'total'    => $total,
+					'pages'    => $pages,
+					'has_more' => $page < $pages,
+				)
+			)
+		);
 	}
 
 	/**
@@ -298,14 +430,36 @@ class SB_Plugins {
 	 */
 	public static function install( $request ) {
 		self::load();
-		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
-		require_once ABSPATH . 'wp-admin/includes/plugin-install.php';
 
 		if ( ! current_user_can( 'install_plugins' ) ) {
 			return SB_Auth::error( 'sb_forbidden', 'اجازه نصب افزونه را ندارید.', 403 );
 		}
 
-		$slug = strtolower( (string) $request->get_param( 'slug' ) );
+		$slug     = strtolower( (string) $request->get_param( 'slug' ) );
+		$activate = filter_var( $request->get_param( 'activate' ), FILTER_VALIDATE_BOOLEAN );
+
+		$result = self::install_from_repo( $slug, $activate );
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		return rest_ensure_response( $result );
+	}
+
+	/**
+	 * نصب یک افزونه از مخزن وردپرس (قابل استفاده در بخش‌های دیگر مثل فرم تماس).
+	 *
+	 * @param string $slug     نامک افزونه.
+	 * @param bool   $activate فعال‌سازی بعد از نصب.
+	 * @return array|WP_Error
+	 */
+	public static function install_from_repo( $slug, $activate = false ) {
+		self::load();
+		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+		require_once ABSPATH . 'wp-admin/includes/plugin-install.php';
+
+		$slug = strtolower( (string) $slug );
 
 		if ( ! preg_match( '/^[a-z0-9][a-z0-9-]{1,70}$/', $slug ) ) {
 			return SB_Auth::error( 'sb_bad_slug', 'نامک افزونه معتبر نیست.', 400 );
@@ -331,10 +485,9 @@ class SB_Plugins {
 		}
 
 		$file    = (string) $upgrader->plugin_info();
-		$active  = filter_var( $request->get_param( 'activate' ), FILTER_VALIDATE_BOOLEAN );
 		$message = 'افزونه نصب شد.';
 
-		if ( $active && $file ) {
+		if ( $activate && $file ) {
 			$activated = activate_plugin( $file, '', false, true );
 			if ( is_wp_error( $activated ) ) {
 				$message = 'نصب شد ولی فعال‌سازی ناموفق بود: ' . $activated->get_error_message();
@@ -345,13 +498,11 @@ class SB_Plugins {
 
 		SB_Activity::log( 'plugin_installed', 'plugin', 0, 'افزونه نصب شد: ' . $slug );
 
-		return rest_ensure_response(
-			array(
-				'ok'      => true,
-				'file'    => $file,
-				'active'  => $file ? is_plugin_active( $file ) : false,
-				'message' => $message,
-			)
+		return array(
+			'ok'      => true,
+			'file'    => $file,
+			'active'  => $file ? is_plugin_active( $file ) : false,
+			'message' => $message,
 		);
 	}
 

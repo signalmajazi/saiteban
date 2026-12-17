@@ -246,6 +246,12 @@
 		];
 
 		var html =
+			'<div class="row" style="gap:6px;margin-bottom:10px">' +
+			'<button class="btn btn-sm" data-shortcut="coupons" style="flex:1">' + Icons.svg('tag', 14) + ' کوپن‌ها</button>' +
+			'<button class="btn btn-sm" data-shortcut="customers" style="flex:1">' + Icons.svg('users', 14) + ' مشتریان</button>' +
+			'<button class="btn btn-sm" data-shortcut="reviews" style="flex:1">' + Icons.svg('comment', 14) + ' دیدگاه‌ها</button>' +
+			'<button class="btn btn-sm" data-shortcut="woo-reports" style="flex:1">' + Icons.svg('chart', 14) + ' گزارش</button>' +
+			'</div>' +
 			'<button class="btn btn-primary btn-block" id="new-product" style="margin-bottom:10px">' + Icons.svg('plus', 16) + ' محصول جدید</button>' +
 			'<div class="seg">' + filters.map(function (item) {
 				return '<button data-stock="' + item.slug + '" class="' + (state.stock === item.slug ? 'active' : '') + '">' + item.label + '</button>';
@@ -296,7 +302,15 @@
 					});
 				});
 
-				root.querySelector('#new-product').addEventListener('click', newProductSheet);
+				root.querySelectorAll('[data-shortcut]').forEach(function (button) {
+					button.addEventListener('click', function () {
+						App.go(button.getAttribute('data-shortcut'));
+					});
+				});
+
+				root.querySelector('#new-product').addEventListener('click', function () {
+					App.go('product-edit/0');
+				});
 			}
 		};
 	});
@@ -344,7 +358,10 @@
 				'<button class="btn btn-primary btn-block" id="save-stock" style="margin-top:10px">ذخیره موجودی</button>' +
 				'</div>' +
 
-				'<div class="card"><button class="btn btn-block" data-admin>مشاهده در پیشخوان</button></div>';
+					'<div class="card">' +
+				'<button class="btn btn-primary btn-block" data-full-edit>' + Icons.svg('pen', 15) + ' ویرایش کامل محصول</button>' +
+				'<button class="btn btn-block" data-admin style="margin-top:8px">مشاهده در پیشخوان</button>' +
+				'</div>';
 		}
 
 		return {
@@ -352,6 +369,13 @@
 			title: 'محصول',
 			back: true,
 			mount: function (root) {
+				var fullEdit = root.querySelector('[data-full-edit]');
+				if (fullEdit) {
+					fullEdit.addEventListener('click', function () {
+						App.go('product-edit/' + id);
+					});
+				}
+
 				var admin = root.querySelector('[data-admin]');
 				if (admin) {
 					admin.addEventListener('click', function () {

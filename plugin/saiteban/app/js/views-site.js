@@ -343,66 +343,421 @@
 		});
 	}
 
+	function installsLabel(value) {
+		var n = Number(value) || 0;
+
+		if (n >= 1000000) {
+			return UI.num(Math.floor(n / 100000) / 10) + ' میلیون+';
+		}
+
+		if (n >= 1000) {
+			return UI.num(Math.floor(n / 100) / 10) + ' هزار+';
+		}
+
+		return UI.num(n);
+	}
+
+	function starsHtml(rating) {
+		var value = Math.max(0, Math.min(5, Math.round((Number(rating) || 0) / 20)));
+
+		return '<span class="stars">' + [1, 2, 3, 4, 5].map(function (index) {
+			return '<span class="' + (index <= value ? 'on' : '') + '">' + Icons.svg('star', 11) + '</span>';
+		}).join('') + '</span>';
+	}
+
+	function repoIcon(item, size) {
+		size = size || 44;
+
+		if (item.icon) {
+			return '<img class="repo-icon" src="' + UI.esc(item.icon) + '" width="' + size + '" height="' + size + '" alt="" loading="lazy" />';
+		}
+
+		return '<span class="repo-icon repo-icon-empty">' + Icons.svg('puzzle', Math.round(size / 2)) + '</span>';
+	}
+
+	function repoActionHtml(item) {
+		if (item.active) {
+			return '<span class="pill ok">فعال</span>';
+		}
+
+		if (item.installed) {
+			return '<button class="btn btn-sm" data-repo-activate="' + UI.esc(item.file || '') + '">فعال‌سازی</button>';
+		}
+
+		return '<button class="btn btn-sm btn-primary" data-repo-install="' + UI.esc(item.slug) + '">نصب</button>';
+	}
+
+	function repoDetails(slug, onChanged) {
+		UI.sheet({
+			title: 'جزئیات افزونه',
+			html: '<div id="repo-detail-body">' + UI.loading('در حال دریافت اطلاعات…') + '</div>',
+			onMount: function (sheet, close) {
+				var body = sheet.querySelector('#repo-detail-body');
+				var current = null;
+
+				function render(item) {
+					var sections = item.sections || {};
+					var keys = ['description', 'installation', 'faq', 'screenshots', 'changelog', 'reviews'];
+					var html =
+						'<div class="repo-detail-head">' +
+						repoIcon(item, 64) +
+						'<div class="main"><div class="repo-detail-name">' + UI.esc(item.name) + '</div>' +
+						'<div class="tiny muted">' + UI.esc(item.author || '') + (item.version ? ' • نسخه ' + UI.esc(item.version) : '') + '</div>' +
+						'<div class="meta">' + starsHtml(item.rating) + '<span>' + UI.num(item.num_ratings || 0) + ' رأی</span><span>' + installsLabel(item.active_installs) + ' نصب</span></div>' +
+						'</div></div>' +
+						(item.banner ? '<img class="repo-banner" src="' + UI.esc(item.banner) + '" alt="" loading="lazy" />' : '') +
+						'<div class="row" style="gap:8px;margin:10px 0">' +
+						(current.active ? '<span class="pill ok">فعال است</span>' :
+							(current.installed ? '<button class="btn btn-primary" id="repo-detail-activate" style="flex:1">فعال‌سازی</button>' :
+								'<button class="btn btn-primary" id="repo-detail-install" style="flex:1">' + Icons.svg('download', 15) + ' نصب و فعال‌سازی</button>')) +
+						(item.homepage ? '<button class="btn" id="repo-detail-site">' + Icons.svg('globe', 15) + ' صفحه افزونه</button>' : '') +
+						'</div>' +
+						'<div class="repo-facts tiny">' +
+						(item.requires ? '<span>نیاز به وردپرس ' + UI.esc(item.requires) + '+</span>' : '') +
+						(item.requires_php ? '<span>PHP ' + UI.esc(item.requires_php) + '+' : '') +
+						(item.tested ? '<span>آزمایش با ' + UI.esc(item.tested) + '</span>' : '') +
+						(item.last_updated ? '<span>آخرین بروزرسانی: ' + UI.esc(item.last_updated) + '</span>' : '') +
+						'</div>';
+
+					keys.forEach(function (key) {
+						if (sections[key]) {
+							html += '<details class="repo-section"' + (key === 'description' ? ' open' : '') + '><summary>' + UI.esc(sectionTitle(key)) + '</summary><div class="repo-prose">' + sections[key] + '</div></details>';
+						}
+					});
+
+					body.innerHTML = html;
+
+					var siteButton = body.querySelector('#repo-detail-site');
+					if (siteButton) {
+						siteButton.addEventListener('click', function () {
+							App.openUrl(item.homepage);
+						});
+					}
+
+					var installButton = body.querySelector('#repo-detail-install');
+					if (installButton) {
+						installButton.addEventListener('click', async function () {
+							installButton.disabled = true;
+							installButton.innerHTML = '<span class="spin"></span> در حال نصب…';
+							try {
+								var result = await API.post('/plugins/install', { slug: item.slug, activate: true });
+								UI.toast(result.message || 'نصب شد', 'ok');
+								current.installed = true;
+								current.active = !!result.active;
+								current.file = result.file || current.file;
+								render(current);
+								if (onChanged) { onChanged(); }
+							} catch (error) {
+								UI.toast(error.message, 'err');
+								installButton.disabled = false;
+								installButton.innerHTML = Icons.svg('download', 15) + ' نصب و فعال‌سازی';
+							}
+						});
+					}
+
+					var activateButton = body.querySelector('#repo-detail-activate');
+					if (activateButton) {
+						activateButton.addEventListener('click', async function () {
+							activateButton.disabled = true;
+							try {
+								await API.post('/plugins/activate', { file: current.file });
+								UI.toast('فعال شد', 'ok');
+								current.active = true;
+								render(current);
+								if (onChanged) { onChanged(); }
+							} catch (error) {
+								UI.toast(error.message, 'err');
+								activateButton.disabled = false;
+							}
+						});
+					}
+				}
+
+				API.get('/plugins/details', { slug: slug }).then(function (item) {
+					current = item;
+					render(item);
+				}).catch(function (error) {
+					body.innerHTML = '<div class="notice err">' + UI.esc(error.message) + '</div>';
+				});
+			}
+		});
+	}
+
 	function browsePlugins() {
 		UI.sheet({
 			title: 'نصب افزونه از مخزن وردپرس',
 			html:
-				'<div class="search"><input class="input" id="store-q" placeholder="نام افزونه، مثلاً woocommerce" dir="ltr" /></div>' +
-				'<div id="store-results" class="small muted">حداقل دو حرف تایپ کنید.</div>',
+				'<div class="repo-store">' +
+				'<div class="search"><input class="input" id="store-q" placeholder="نام افزونه، مثلاً woocommerce" /></div>' +
+				'<div class="seg" id="store-tabs"></div>' +
+				'<div class="chip-row" id="store-cats"></div>' +
+				'<div class="row" id="store-summary" style="justify-content:space-between;margin:6px 0"><span class="tiny muted" id="store-total"></span></div>' +
+				'<div id="store-results" class="repo-list"></div>' +
+				'</div>',
 			onMount: function (sheet) {
 				var input = sheet.querySelector('#store-q');
+				var tabsEl = sheet.querySelector('#store-tabs');
+				var catsEl = sheet.querySelector('#store-cats');
 				var results = sheet.querySelector('#store-results');
+				var totalEl = sheet.querySelector('#store-total');
 
-				var run = UI.debounce(async function () {
-					var query = input.value.trim();
-					if (query.length < 2) {
-						results.innerHTML = '<span class="small muted">حداقل دو حرف تایپ کنید.</span>';
+				var state = {
+					tab: 'popular',
+					category: '',
+					q: '',
+					page: 1,
+					items: [],
+					total: 0,
+					hasMore: false,
+					loading: false,
+					meta: { tabs: [], categories: [] }
+				};
+
+				function renderTabs() {
+					var tabs = state.meta.tabs && state.meta.tabs.length ? state.meta.tabs : [
+						{ slug: 'popular', label: 'محبوب‌ترین' },
+						{ slug: 'new', label: 'تازه‌ترین' },
+						{ slug: 'recommended', label: 'پیشنهادی' },
+						{ slug: 'featured', label: 'ویژه' },
+						{ slug: 'favorites', label: 'محبوب وردپرس' }
+					];
+
+					tabsEl.innerHTML = tabs.map(function (tab) {
+						return '<button data-tab="' + tab.slug + '" class="' + (state.tab === tab.slug ? 'active' : '') + '">' + UI.esc(tab.label) + '</button>';
+					}).join('');
+					tabsEl.querySelectorAll('[data-tab]').forEach(function (button) {
+						button.addEventListener('click', function () {
+							state.tab = button.getAttribute('data-tab');
+							state.q = '';
+							input.value = '';
+							load(true);
+						});
+					});
+				}
+
+				function renderCats() {
+					var cats = state.meta.categories || [];
+					if (!cats.length) {
+						catsEl.innerHTML = '';
 						return;
 					}
 
-					results.innerHTML = UI.loading('در حال جست‌وجو…');
-
-					try {
-						var data = await API.get('/plugins/search', { q: query });
-						var items = data.items || [];
-
-						if (!items.length) {
-							results.innerHTML = '<span class="small muted">نتیجه‌ای نبود.</span>';
-							return;
-						}
-
-						results.innerHTML = items.map(function (item) {
-							return '<div class="list-item" style="border:1px solid var(--line);border-radius:12px;margin-bottom:6px" data-slug="' + UI.esc(item.slug) + '">' +
-								'<div class="main"><div class="title">' + UI.esc(item.name) + '</div>' +
-								'<div class="meta"><span>' + UI.num(item.installs) + ' نصب</span>' +
-								'<span>⭐ ' + UI.num(item.rating) + '/100</span>' +
-								(item.installed ? '<span>نصب‌شده</span>' : '') + '</div></div>' +
-								(item.installed ? '<span class="pill ok">نصب است</span>' : '<button class="btn btn-sm btn-primary" data-install>نصب</button>') +
-								'</div>';
+					catsEl.innerHTML = '<button data-cat="" class="chip' + (state.category === '' ? ' active' : '') + '">همه دسته‌ها</button>' +
+						cats.map(function (cat) {
+							return '<button data-cat="' + cat.slug + '" class="chip' + (state.category === cat.slug ? ' active' : '') + '">' + UI.esc(cat.label) + '</button>';
 						}).join('');
+					catsEl.querySelectorAll('[data-cat]').forEach(function (button) {
+						button.addEventListener('click', function () {
+							state.category = button.getAttribute('data-cat');
+							load(true);
+						});
+					});
+				}
 
-						results.querySelectorAll('[data-install]').forEach(function (button) {
-							button.addEventListener('click', async function () {
-								var slug = button.closest('[data-slug]').getAttribute('data-slug');
-								button.disabled = true;
-								button.innerHTML = '<span class="spin"></span>';
-								try {
-									var result = await API.post('/plugins/install', { slug: slug, activate: true });
-									UI.toast(result.message || 'نصب شد', 'ok');
-									button.outerHTML = '<span class="pill ok">نصب شد</span>';
-								} catch (error) {
-									UI.toast(error.message, 'err');
-									button.disabled = false;
-									button.textContent = 'نصب';
+				function renderList(append) {
+					if (!append) {
+						results.innerHTML = '';
+					}
+
+					var html = state.items.map(function (item) {
+						return '<div class="repo-card" data-slug="' + UI.esc(item.slug) + '">' +
+							repoIcon(item) +
+							'<div class="main">' +
+							'<div class="title">' + UI.esc(item.name) + '</div>' +
+							'<div class="meta"><span>' + UI.esc(UI.trim(item.author || '', 40)) + '</span>' +
+							'<span>' + installsLabel(item.installs) + ' نصب</span>' +
+							'<span>' + starsHtml(item.rating) + '</span></div>' +
+							'<div class="repo-desc">' + UI.esc(UI.trim(item.description || '', 140)) + '</div>' +
+							'</div>' +
+							'<div class="repo-side">' + repoActionHtml(item) + '</div>' +
+							'</div>';
+					}).join('');
+
+					if (!state.items.length) {
+						html = '<div class="empty"><div>' + Icons.svg('search', 26) + '</div><div class="empty-title">افزونه‌ای پیدا نشد</div><div class="empty-sub">عبارت دیگری را جست‌وجو کنید یا دسته را عوض کنید.</div></div>';
+					}
+
+					results.innerHTML = html + (state.hasMore
+						? '<button class="btn btn-block" id="store-more" style="margin:10px 0">نمایش بیشتر</button>'
+						: '');
+
+					results.querySelectorAll('.repo-card').forEach(function (card) {
+						card.addEventListener('click', function (event) {
+							if (event.target.closest('button')) {
+								return;
+							}
+							repoDetails(card.getAttribute('data-slug'), function () {
+								var item = state.items.filter(function (row) { return row.slug === card.getAttribute('data-slug'); })[0];
+								if (item) {
+									refreshCard(card, item);
 								}
 							});
 						});
-					} catch (error) {
-						results.innerHTML = '<span class="small">' + UI.esc(error.message) + '</span>';
-					}
-				}, 500);
+					});
 
-				input.addEventListener('input', run);
+					results.querySelectorAll('[data-repo-install]').forEach(function (button) {
+						button.addEventListener('click', async function (event) {
+							event.stopPropagation();
+							var slug = button.getAttribute('data-repo-install');
+							var card = button.closest('.repo-card');
+							var item = state.items.filter(function (row) { return row.slug === slug; })[0];
+							button.disabled = true;
+							button.innerHTML = '<span class="spin"></span>';
+							try {
+								var result = await API.post('/plugins/install', { slug: slug, activate: true });
+								UI.toast(result.message || 'نصب شد', 'ok');
+								if (item) {
+									item.installed = true;
+									item.active = !!result.active;
+									item.file = result.file || '';
+									refreshCard(card, item);
+								}
+							} catch (error) {
+								UI.toast(error.message, 'err');
+								button.disabled = false;
+								button.textContent = 'نصب';
+							}
+						});
+					});
+
+					results.querySelectorAll('[data-repo-activate]').forEach(function (button) {
+						button.addEventListener('click', async function (event) {
+							event.stopPropagation();
+							var file = button.getAttribute('data-repo-activate');
+							var card = button.closest('.repo-card');
+							var slug = card.getAttribute('data-slug');
+							var item = state.items.filter(function (row) { return row.slug === slug; })[0];
+							button.disabled = true;
+							try {
+								await API.post('/plugins/activate', { file: file });
+								UI.toast('فعال شد', 'ok');
+								if (item) {
+									item.active = true;
+									refreshCard(card, item);
+								}
+							} catch (error) {
+								UI.toast(error.message, 'err');
+								button.disabled = false;
+							}
+						});
+					});
+
+					var more = results.querySelector('#store-more');
+					if (more) {
+						more.addEventListener('click', function () {
+							state.page += 1;
+							load(false);
+						});
+					}
+				}
+
+				function refreshCard(card, item) {
+					var side = card.querySelector('.repo-side');
+					if (side) {
+						side.innerHTML = repoActionHtml(item);
+						side.querySelectorAll('[data-repo-activate]').forEach(function (button) {
+							button.addEventListener('click', async function (event) {
+								event.stopPropagation();
+								button.disabled = true;
+								try {
+									await API.post('/plugins/activate', { file: item.file });
+									UI.toast('فعال شد', 'ok');
+									item.active = true;
+									refreshCard(card, item);
+								} catch (error) {
+									UI.toast(error.message, 'err');
+									button.disabled = false;
+								}
+							});
+						});
+					}
+				}
+
+				async function load(reset) {
+					if (state.loading) {
+						return;
+					}
+
+					state.loading = true;
+
+					if (reset) {
+						state.page = 1;
+						state.items = [];
+						results.innerHTML = UI.loading('در حال دریافت از مخزن وردپرس…');
+						totalEl.textContent = '';
+					}
+
+					var params = {
+						tab: state.tab,
+						category: state.category,
+						page: state.page
+					};
+
+					if (state.tab === 'search' && state.q) {
+						params.q = state.q;
+					}
+
+					try {
+						var data = await API.get('/plugins/search', params);
+						state.meta.tabs = data.tabs || state.meta.tabs;
+						state.meta.categories = data.categories || state.meta.categories;
+						state.total = data.total || 0;
+						state.hasMore = !!data.has_more;
+
+						if (reset) {
+							state.items = data.items || [];
+						} else {
+							state.items = state.items.concat(data.items || []);
+						}
+
+						if (reset) {
+							renderTabs();
+							renderCats();
+						}
+
+						// روی جست‌وجو، تب «جست‌وجو» را فعال نشان می‌دهیم.
+						if (state.tab === 'search') {
+							renderTabs();
+						}
+
+						totalEl.textContent = state.total ? UI.num(state.total) + ' افزونه یافت شد' : '';
+						renderList(false);
+					} catch (error) {
+						results.innerHTML = '<div class="notice err">' + UI.esc(error.message) + '</div>';
+					}
+
+					state.loading = false;
+				}
+
+				var search = UI.debounce(function () {
+					var query = input.value.trim();
+					state.q = query;
+
+					if (query.length >= 2) {
+						state.tab = 'search';
+					} else if (state.tab === 'search') {
+						state.tab = 'popular';
+					}
+
+					load(true);
+				}, 550);
+
+				input.addEventListener('input', search);
+
+				// بارگذاری اولیه.
+				API.get('/plugins/search', { tab: 'popular', page: 1 }).then(function (data) {
+					state.meta.tabs = data.tabs || state.meta.tabs;
+					state.meta.categories = data.categories || state.meta.categories;
+					state.total = data.total || 0;
+					state.hasMore = !!data.has_more;
+					state.items = data.items || [];
+					renderTabs();
+					renderCats();
+					totalEl.textContent = state.total ? UI.num(state.total) + ' افزونه یافت شد' : '';
+					renderList(false);
+				}).catch(function (error) {
+					results.innerHTML = '<div class="notice err">' + UI.esc(error.message) + '</div>';
+				});
 			}
 		});
 	}

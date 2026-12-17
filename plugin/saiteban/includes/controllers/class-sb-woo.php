@@ -430,15 +430,29 @@ class SB_Woo {
 
 		$paging = SB_REST::pagination( $request, 20, 50 );
 
+		$status = (string) $request->get_param( 'status' );
+		$statuses = array( 'publish', 'draft', 'pending', 'private' );
+
 		$args = array(
 			'limit'    => $paging['per_page'],
 			'page'     => $paging['page'],
 			'paginate' => true,
-			'status'   => 'publish',
+			'status'   => 'any' === $status ? $statuses : ( in_array( $status, $statuses, true ) ? $status : 'publish' ),
 			'orderby'  => 'date',
 			'order'    => 'DESC',
 			'return'   => 'objects',
 		);
+
+		$category = (int) $request->get_param( 'category' );
+		if ( $category > 0 ) {
+			$args['category'] = array( get_term( $category, 'product_cat' ) ? get_term( $category, 'product_cat' )->slug : '' );
+			$args['category'] = array_filter( $args['category'] );
+		}
+
+		$featured = $request->get_param( 'featured' );
+		if ( null !== $featured && '' !== $featured && filter_var( $featured, FILTER_VALIDATE_BOOLEAN ) ) {
+			$args['featured'] = true;
+		}
 
 		$search = (string) $request->get_param( 'search' );
 		if ( '' !== $search ) {
@@ -510,35 +524,7 @@ class SB_Woo {
 		}
 
 		$product = new WC_Product_Simple();
-		$product->set_name( $name );
-		$product->set_status( 'publish' === $request->get_param( 'status' ) ? 'publish' : 'draft' );
-
-		$price = wc_format_decimal( (string) $request->get_param( 'regular_price' ) );
-		if ( '' !== $price ) {
-			$product->set_regular_price( $price );
-		}
-
-		$sale = wc_format_decimal( (string) $request->get_param( 'sale_price' ) );
-		if ( '' !== $sale ) {
-			$product->set_sale_price( $sale );
-		}
-
-		$sku = sanitize_text_field( (string) $request->get_param( 'sku' ) );
-		if ( '' !== $sku ) {
-			$product->set_sku( $sku );
-		}
-
-		$product->set_description( wp_kses_post( (string) $request->get_param( 'description' ) ) );
-
-		if ( $request->has_param( 'stock_quantity' ) ) {
-			$product->set_manage_stock( true );
-			$product->set_stock_quantity( (int) $request->get_param( 'stock_quantity' ) );
-		}
-
-		$image_id = (int) $request->get_param( 'image_id' );
-		if ( $image_id > 0 ) {
-			$product->set_image_id( $image_id );
-		}
+		self::apply_product_params( $product, $request );
 
 		$product_id = $product->save();
 
@@ -713,9 +699,37 @@ class SB_Woo {
 			}
 		}
 
+		$cat_terms = wp_get_post_terms( $product->get_id(), 'product_cat' );
+		$categories = array();
+
+		if ( ! is_wp_error( $cat_terms ) ) {
+			foreach ( $cat_terms as $term ) {
+				$categories[] = array(
+					'id'   => (int) $term->term_id,
+					'name' => $term->name,
+					'slug' => $term->slug,
+				);
+			}
+		}
+
+		$tag_names  = wp_get_post_terms( $product->get_id(), 'product_tag', array( 'fields' => 'names' ) );
+		$gallery    = array();
+
+		if ( $full ) {
+			foreach ( (array) $product->get_gallery_image_ids() as $gid ) {
+				$gallery[] = array(
+					'id'  => (int) $gid,
+					'url' => wp_get_attachment_image_url( $gid, 'medium' ),
+				);
+			}
+		}
+
 		$data = array(
 			'id'             => $product->get_id(),
 			'name'           => $product->get_name(),
+			'status'         => $product->get_status(),
+			'featured'       => (bool) $product->get_featured(),
+			'date'           => $product->get_date_created() ? $product->get_date_created()->format( 'c' ) : '',
 			'sku'            => $product->get_sku(),
 			'type'           => $product->get_type(),
 			'price'          => (float) $product->get_price(),
@@ -727,8 +741,11 @@ class SB_Woo {
 			'image'          => $image,
 			'permalink'      => get_permalink( $product->get_id() ),
 			'categories'     => $cats,
+			'category_list'  => $categories,
+			'tags'           => is_wp_error( $tag_names ) ? array() : array_values( $tag_names ),
 			'total_sales'    => (int) $product->get_total_sales(),
-			'can_edit'       => $product->is_type( 'simple' ),
+			'can_edit'       => ! $product->is_type( 'variation' ),
+			'variations'     => $product->is_type( 'variable' ) ? count( $product->get_children() ) : 0,
 		);
 
 		if ( $full ) {
@@ -740,15 +757,1102 @@ class SB_Woo {
 				'width'  => $product->get_width(),
 				'height' => $product->get_height(),
 			);
-			$data['attributes']  = array();
+			$data['gallery']       = $gallery;
+			$data['virtual']       = (bool) $product->get_virtual();
+			$data['downloadable']  = (bool) $product->get_downloadable();
+			$data['stock_status']  = $product->get_stock_status();
+			$data['backorders']    = $product->get_backorders();
+			$data['image_id']      = $image_id;
+			$data['attributes']    = array();
 			foreach ( $product->get_attributes() as $attribute ) {
 				$data['attributes'][] = array(
-					'name'   => wc_attribute_label( $attribute->get_name() ),
-					'values' => $attribute->is_taxonomy() ? wc_get_product_terms( $product->get_id(), $attribute->get_name(), array( 'fields' => 'names' ) ) : $attribute->get_options(),
+					'name'    => wc_attribute_label( $attribute->get_name() ),
+					'values'  => $attribute->is_taxonomy() ? wc_get_product_terms( $product->get_id(), $attribute->get_name(), array( 'fields' => 'names' ) ) : $attribute->get_options(),
+					'visible' => (bool) $attribute->get_visible(),
+					'variation' => (bool) $attribute->get_variation(),
 				);
 			}
 		}
 
 		return $data;
+	}
+
+	/**
+	 * اعمال پارامترهای محصول روی شیء محصول.
+	 *
+	 * @param WC_Product      $product محصول.
+	 * @param WP_REST_Request $request درخواست.
+	 * @return true|WP_Error
+	 */
+	private static function apply_product_params( $product, $request ) {
+		if ( $request->has_param( 'name' ) ) {
+			$name = sanitize_text_field( (string) $request->get_param( 'name' ) );
+			if ( '' === $name ) {
+				return SB_Auth::error( 'sb_missing', 'نام محصول لازم است.', 400 );
+			}
+			$product->set_name( $name );
+		}
+
+		if ( $request->has_param( 'status' ) ) {
+			$status = sanitize_key( (string) $request->get_param( 'status' ) );
+			if ( in_array( $status, array( 'publish', 'draft', 'pending', 'private' ), true ) ) {
+				$product->set_status( $status );
+			}
+		}
+
+		if ( $request->has_param( 'featured' ) ) {
+			$product->set_featured( filter_var( $request->get_param( 'featured' ), FILTER_VALIDATE_BOOLEAN ) );
+		}
+
+		if ( $request->has_param( 'regular_price' ) ) {
+			$price = (string) $request->get_param( 'regular_price' );
+			$product->set_regular_price( '' === $price ? '' : wc_format_decimal( $price ) );
+		}
+
+		if ( $request->has_param( 'sale_price' ) ) {
+			$sale = (string) $request->get_param( 'sale_price' );
+			$product->set_sale_price( '' === $sale ? '' : wc_format_decimal( $sale ) );
+		}
+
+		if ( $request->has_param( 'sku' ) ) {
+			$sku = sanitize_text_field( (string) $request->get_param( 'sku' ) );
+			try {
+				$product->set_sku( $sku );
+			} catch ( Exception $error ) {
+				return SB_Auth::error( 'sb_bad_sku', 'این کد SKU قبلاً استفاده شده است.', 400 );
+			}
+		}
+
+		if ( $request->has_param( 'description' ) ) {
+			$product->set_description( wp_kses_post( (string) $request->get_param( 'description' ) ) );
+		}
+
+		if ( $request->has_param( 'short_description' ) ) {
+			$product->set_short_description( wp_kses_post( (string) $request->get_param( 'short_description' ) ) );
+		}
+
+		if ( $request->has_param( 'virtual' ) ) {
+			$product->set_virtual( filter_var( $request->get_param( 'virtual' ), FILTER_VALIDATE_BOOLEAN ) );
+		}
+
+		if ( $request->has_param( 'downloadable' ) ) {
+			$product->set_downloadable( filter_var( $request->get_param( 'downloadable' ), FILTER_VALIDATE_BOOLEAN ) );
+		}
+
+		if ( $request->has_param( 'manage_stock' ) ) {
+			$manage = filter_var( $request->get_param( 'manage_stock' ), FILTER_VALIDATE_BOOLEAN );
+			$product->set_manage_stock( $manage );
+
+			if ( $manage && null !== $request->get_param( 'stock_quantity' ) ) {
+				$product->set_stock_quantity( (int) $request->get_param( 'stock_quantity' ) );
+			}
+		} elseif ( $request->has_param( 'stock_quantity' ) && null !== $request->get_param( 'stock_quantity' ) && '' !== $request->get_param( 'stock_quantity' ) ) {
+			$product->set_manage_stock( true );
+			$product->set_stock_quantity( (int) $request->get_param( 'stock_quantity' ) );
+		}
+
+		if ( $request->has_param( 'stock_status' ) ) {
+			$stock_status = sanitize_key( (string) $request->get_param( 'stock_status' ) );
+			if ( in_array( $stock_status, array( 'instock', 'outofstock', 'onbackorder' ), true ) ) {
+				$product->set_stock_status( $stock_status );
+			}
+		}
+
+		if ( $request->has_param( 'backorders' ) ) {
+			$backorders = sanitize_key( (string) $request->get_param( 'backorders' ) );
+			if ( in_array( $backorders, array( 'no', 'notify', 'yes' ), true ) ) {
+				$product->set_backorders( $backorders );
+			}
+		}
+
+		if ( $request->has_param( 'low_stock_amount' ) ) {
+			$product->set_low_stock_amount( (int) $request->get_param( 'low_stock_amount' ) );
+		}
+
+		if ( $request->has_param( 'weight' ) ) {
+			$product->set_weight( wc_format_decimal( (string) $request->get_param( 'weight' ) ) );
+		}
+
+		foreach ( array( 'length', 'width', 'height' ) as $dim ) {
+			if ( $request->has_param( $dim ) ) {
+				$setter = 'set_' . $dim;
+				$product->$setter( wc_format_decimal( (string) $request->get_param( $dim ) ) );
+			}
+		}
+
+		if ( $request->has_param( 'image_id' ) ) {
+			$product->set_image_id( max( 0, (int) $request->get_param( 'image_id' ) ) );
+		}
+
+		if ( $request->has_param( 'gallery_ids' ) ) {
+			$raw = $request->get_param( 'gallery_ids' );
+			if ( is_string( $raw ) ) {
+				$raw = array_filter( array_map( 'trim', explode( ',', $raw ) ) );
+			}
+			$gallery = array_values( array_filter( array_map( 'absint', (array) $raw ) ) );
+			$product->set_gallery_image_ids( $gallery );
+		}
+
+		if ( $request->has_param( 'categories' ) ) {
+			$raw = $request->get_param( 'categories' );
+			if ( is_string( $raw ) ) {
+				$raw = array_filter( array_map( 'trim', explode( ',', $raw ) ) );
+			}
+			$ids = array();
+
+			foreach ( (array) $raw as $cat ) {
+				if ( is_numeric( $cat ) ) {
+					$term = get_term( (int) $cat, 'product_cat' );
+					if ( $term && ! is_wp_error( $term ) ) {
+						$ids[] = (int) $term->term_id;
+					}
+				} else {
+					$name = sanitize_text_field( (string) $cat );
+					if ( '' === $name ) {
+						continue;
+					}
+					$existing = term_exists( $name, 'product_cat' );
+					if ( $existing ) {
+						$ids[] = (int) ( is_array( $existing ) ? $existing['term_id'] : $existing );
+					} else {
+						$created = wp_insert_term( $name, 'product_cat' );
+						if ( ! is_wp_error( $created ) ) {
+							$ids[] = (int) $created['term_id'];
+						}
+					}
+				}
+			}
+
+			$product->set_category_ids( array_values( array_unique( $ids ) ) );
+		}
+
+		if ( $request->has_param( 'tags' ) ) {
+			$raw = $request->get_param( 'tags' );
+			if ( is_string( $raw ) ) {
+				$raw = array_filter( array_map( 'trim', explode( ',', $raw ) ) );
+			}
+			$product->set_tag_ids( array() );
+			$tag_ids = array();
+
+			foreach ( (array) $raw as $tag ) {
+				$name = sanitize_text_field( (string) $tag );
+				if ( '' === $name ) {
+					continue;
+				}
+				$existing = term_exists( $name, 'product_tag' );
+				if ( $existing ) {
+					$tag_ids[] = (int) ( is_array( $existing ) ? $existing['term_id'] : $existing );
+				} else {
+					$created = wp_insert_term( $name, 'product_tag' );
+					if ( ! is_wp_error( $created ) ) {
+						$tag_ids[] = (int) $created['term_id'];
+					}
+				}
+			}
+
+			$product->set_tag_ids( array_map( 'intval', $tag_ids ) );
+		}
+
+		if ( $request->has_param( 'attributes' ) ) {
+			$raw        = $request->get_param( 'attributes' );
+			$attributes = array();
+
+			if ( is_array( $raw ) ) {
+				$position = 0;
+				foreach ( $raw as $row ) {
+					if ( ! is_array( $row ) ) {
+						continue;
+					}
+					$name = sanitize_text_field( (string) ( $row['name'] ?? '' ) );
+					if ( '' === $name ) {
+						continue;
+					}
+					$values = $row['values'] ?? ( $row['options'] ?? array() );
+					if ( is_string( $values ) ) {
+						$values = array_filter( array_map( 'trim', explode( '|', $values ) ) );
+					}
+					$attribute = new WC_Product_Attribute();
+					$attribute->set_name( $name );
+					$attribute->set_options( array_values( (array) $values ) );
+					$attribute->set_position( $position );
+					$attribute->set_visible( ! isset( $row['visible'] ) || filter_var( $row['visible'], FILTER_VALIDATE_BOOLEAN ) );
+					$attribute->set_variation( ! empty( $row['variation'] ) && filter_var( $row['variation'], FILTER_VALIDATE_BOOLEAN ) );
+					$attributes[] = $attribute;
+					$position++;
+				}
+			}
+
+			$product->set_attributes( $attributes );
+		}
+
+		return true;
+	}
+
+	/**
+	 * ویرایش کامل محصول.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function product_update( $request ) {
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			return SB_Auth::error( 'sb_no_woo', 'ووکامرس نصب نیست.', 400 );
+		}
+
+		$product = wc_get_product( (int) $request->get_param( 'id' ) );
+
+		if ( ! $product ) {
+			return SB_Auth::error( 'sb_not_found', 'محصول یافت نشد.', 404 );
+		}
+
+		if ( $product->is_type( 'variation' ) ) {
+			return SB_Auth::error( 'sb_variation', 'تنوع‌ها از این مسیر قابل ویرایش نیستند.', 400 );
+		}
+
+		$result = self::apply_product_params( $product, $request );
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		$product->save();
+
+		SB_Activity::log( 'product_updated', 'product', $product->get_id(), 'محصول ویرایش شد: ' . $product->get_name() );
+
+		return rest_ensure_response( self::shape_product( wc_get_product( $product->get_id() ), true ) );
+	}
+
+	/**
+	 * حذف محصول (زباله‌دان یا حذف کامل).
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function product_delete( $request ) {
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			return SB_Auth::error( 'sb_no_woo', 'ووکامرس نصب نیست.', 400 );
+		}
+
+		$product = wc_get_product( (int) $request->get_param( 'id' ) );
+
+		if ( ! $product ) {
+			return SB_Auth::error( 'sb_not_found', 'محصول یافت نشد.', 404 );
+		}
+
+		$force = filter_var( $request->get_param( 'force' ), FILTER_VALIDATE_BOOLEAN );
+		$name  = $product->get_name();
+		$id    = $product->get_id();
+
+		$product->delete( $force );
+
+		SB_Activity::log( 'product_deleted', 'product', $id, 'محصول حذف شد: ' . $name );
+
+		return rest_ensure_response( array( 'ok' => true, 'id' => $id, 'message' => $force ? 'محصول برای همیشه حذف شد.' : 'محصول به زباله‌دان منتقل شد.' ) );
+	}
+
+	/**
+	 * کپی محصول.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function product_duplicate( $request ) {
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			return SB_Auth::error( 'sb_no_woo', 'ووکامرس نصب نیست.', 400 );
+		}
+
+		$product = wc_get_product( (int) $request->get_param( 'id' ) );
+
+		if ( ! $product || ! $product->is_type( 'simple' ) ) {
+			return SB_Auth::error( 'sb_not_found', 'برای کپی، محصول ساده لازم است.', 400 );
+		}
+
+		$copy = clone $product;
+
+		if ( method_exists( $copy, 'set_id' ) ) {
+			$copy->set_id( 0 );
+		}
+		$copy->set_name( $product->get_name() . ' (کپی)' );
+		$copy->set_status( 'draft' );
+		$copy->set_sku( '' );
+		$copy->set_date_created( null );
+		$copy->set_total_sales( 0 );
+		$copy->save();
+
+		SB_Activity::log( 'product_duplicated', 'product', $copy->get_id(), 'محصول کپی شد از #' . $product->get_id() );
+
+		return rest_ensure_response( self::shape_product( wc_get_product( $copy->get_id() ), true ) );
+	}
+
+	/**
+	 * دسته‌ها و برچسب‌های محصول برای انتخاب.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function product_terms( $request ) {
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			return SB_Auth::error( 'sb_no_woo', 'ووکامرس نصب نیست.', 400 );
+		}
+
+		$cats = get_terms( array( 'taxonomy' => 'product_cat', 'hide_empty' => false, 'number' => 500 ) );
+		$tags = get_terms( array( 'taxonomy' => 'product_tag', 'hide_empty' => false, 'number' => 500 ) );
+
+		$shape = static function ( $terms ) {
+			$out = array();
+			if ( ! is_wp_error( $terms ) ) {
+				foreach ( $terms as $term ) {
+					$out[] = array(
+						'id'     => (int) $term->term_id,
+						'name'   => $term->name,
+						'parent' => (int) $term->parent,
+						'count'  => (int) $term->count,
+					);
+				}
+			}
+			return $out;
+		};
+
+		return rest_ensure_response(
+			array(
+				'categories' => $shape( $cats ),
+				'tags'       => $shape( $tags ),
+				'statuses'   => array(
+					array( 'slug' => 'publish', 'label' => 'منتشرشده' ),
+					array( 'slug' => 'draft', 'label' => 'پیش‌نویس' ),
+					array( 'slug' => 'pending', 'label' => 'در انتظار بررسی' ),
+					array( 'slug' => 'private', 'label' => 'خصوصی' ),
+				),
+			)
+		);
+	}
+
+	/**
+	 * لیست کوپن‌ها.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function coupons( $request ) {
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			return SB_Auth::error( 'sb_no_woo', 'ووکامرس نصب نیست.', 400 );
+		}
+
+		$paging = SB_REST::pagination( $request, 20, 50 );
+		$search = sanitize_text_field( (string) $request->get_param( 'search' ) );
+
+		$query = new WP_Query(
+			array(
+				'post_type'      => 'shop_coupon',
+				'post_status'    => array( 'publish', 'draft' ),
+				'posts_per_page' => $paging['per_page'],
+				'paged'          => $paging['page'],
+				's'              => $search,
+				'orderby'        => 'date',
+				'order'          => 'DESC',
+			)
+		);
+
+		$items = array();
+
+		foreach ( $query->posts as $post ) {
+			$coupon = new WC_Coupon( $post->ID );
+			$items[] = self::shape_coupon( $coupon );
+		}
+
+		return rest_ensure_response(
+			array(
+				'items'    => $items,
+				'total'    => (int) $query->found_posts,
+				'pages'    => (int) $query->max_num_pages,
+				'page'     => $paging['page'],
+				'per_page' => $paging['per_page'],
+			)
+		);
+	}
+
+	/**
+	 * شکل کوپن.
+	 *
+	 * @param WC_Coupon $coupon کوپن.
+	 * @return array
+	 */
+	private static function shape_coupon( $coupon ) {
+		$expires = $coupon->get_date_expires();
+
+		return array(
+			'id'                => (int) $coupon->get_id(),
+			'code'              => $coupon->get_code(),
+			'description'       => $coupon->get_description(),
+			'discount_type'     => $coupon->get_discount_type(),
+			'amount'            => $coupon->get_amount(),
+			'free_shipping'     => (bool) $coupon->get_free_shipping(),
+			'date_expires'      => $expires ? $expires->date( 'Y-m-d' ) : '',
+			'usage_limit'       => $coupon->get_usage_limit(),
+			'usage_limit_per_user' => $coupon->get_usage_limit_per_user(),
+			'used_by_count'     => is_array( $coupon->get_used_by() ) ? count( $coupon->get_used_by() ) : 0,
+			'individual_use'    => (bool) $coupon->get_individual_use(),
+			'minimum_amount'    => $coupon->get_minimum_amount(),
+			'maximum_amount'    => $coupon->get_maximum_amount(),
+			'product_ids'       => array_map( 'intval', (array) $coupon->get_product_ids() ),
+			'excluded_product_ids' => array_map( 'intval', (array) $coupon->get_excluded_product_ids() ),
+			'email_restrictions' => array_values( (array) $coupon->get_email_restrictions() ),
+		);
+	}
+
+	/**
+	 * یک کوپن.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function coupon( $request ) {
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			return SB_Auth::error( 'sb_no_woo', 'ووکامرس نصب نیست.', 400 );
+		}
+
+		$coupon = new WC_Coupon( (int) $request->get_param( 'id' ) );
+
+		if ( ! $coupon->get_id() ) {
+			return SB_Auth::error( 'sb_not_found', 'کوپن یافت نشد.', 404 );
+		}
+
+		return rest_ensure_response( self::shape_coupon( $coupon ) );
+	}
+
+	/**
+	 * ذخیره کوپن (ساخت یا ویرایش).
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function coupon_save( $request ) {
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			return SB_Auth::error( 'sb_no_woo', 'ووکامرس نصب نیست.', 400 );
+		}
+
+		$id     = (int) $request->get_param( 'id' );
+		$coupon = $id ? new WC_Coupon( $id ) : new WC_Coupon();
+
+		if ( $id && ! $coupon->get_id() ) {
+			return SB_Auth::error( 'sb_not_found', 'کوپن یافت نشد.', 404 );
+		}
+
+		$code = sanitize_text_field( (string) $request->get_param( 'code' ) );
+		if ( '' !== $code ) {
+			$coupon->set_code( $code );
+		} elseif ( ! $id ) {
+			return SB_Auth::error( 'sb_missing', 'کد کوپن لازم است.', 400 );
+		}
+
+		$types = array( 'fixed_cart', 'percent', 'fixed_product' );
+		if ( $request->has_param( 'discount_type' ) ) {
+			$type = sanitize_key( (string) $request->get_param( 'discount_type' ) );
+			if ( in_array( $type, $types, true ) ) {
+				$coupon->set_discount_type( $type );
+			}
+		}
+
+		if ( $request->has_param( 'amount' ) ) {
+			$coupon->set_amount( (float) $request->get_param( 'amount' ) );
+		}
+
+		if ( $request->has_param( 'description' ) ) {
+			$coupon->set_description( sanitize_text_field( (string) $request->get_param( 'description' ) ) );
+		}
+
+		if ( $request->has_param( 'free_shipping' ) ) {
+			$coupon->set_free_shipping( filter_var( $request->get_param( 'free_shipping' ), FILTER_VALIDATE_BOOLEAN ) );
+		}
+
+		if ( $request->has_param( 'individual_use' ) ) {
+			$coupon->set_individual_use( filter_var( $request->get_param( 'individual_use' ), FILTER_VALIDATE_BOOLEAN ) );
+		}
+
+		if ( $request->has_param( 'date_expires' ) ) {
+			$date = sanitize_text_field( (string) $request->get_param( 'date_expires' ) );
+			$coupon->set_date_expires( '' === $date ? null : strtotime( $date . ' 23:59:59' ) );
+		}
+
+		if ( $request->has_param( 'usage_limit' ) ) {
+			$coupon->set_usage_limit( max( 0, (int) $request->get_param( 'usage_limit' ) ) );
+		}
+
+		if ( $request->has_param( 'usage_limit_per_user' ) ) {
+			$coupon->set_usage_limit_per_user( max( 0, (int) $request->get_param( 'usage_limit_per_user' ) ) );
+		}
+
+		if ( $request->has_param( 'minimum_amount' ) ) {
+			$val = (string) $request->get_param( 'minimum_amount' );
+			$coupon->set_minimum_amount( '' === $val ? '' : wc_format_decimal( $val ) );
+		}
+
+		if ( $request->has_param( 'maximum_amount' ) ) {
+			$val = (string) $request->get_param( 'maximum_amount' );
+			$coupon->set_maximum_amount( '' === $val ? '' : wc_format_decimal( $val ) );
+		}
+
+		if ( $request->has_param( 'product_ids' ) ) {
+			$coupon->set_product_ids( array_values( array_filter( array_map( 'absint', (array) $request->get_param( 'product_ids' ) ) ) ) );
+		}
+
+		if ( $request->has_param( 'excluded_product_ids' ) ) {
+			$coupon->set_excluded_product_ids( array_values( array_filter( array_map( 'absint', (array) $request->get_param( 'excluded_product_ids' ) ) ) ) );
+		}
+
+		if ( $request->has_param( 'email_restrictions' ) ) {
+			$raw   = $request->get_param( 'email_restrictions' );
+			$emails = is_string( $raw ) ? explode( ',', $raw ) : (array) $raw;
+			$coupon->set_email_restrictions( array_values( array_filter( array_map( 'sanitize_email', array_map( 'trim', $emails ) ) ) ) );
+		}
+
+		$saved_id = $coupon->save();
+
+		if ( ! $saved_id ) {
+			return SB_Auth::error( 'sb_save_failed', 'ذخیره کوپن انجام نشد.', 500 );
+		}
+
+		SB_Activity::log( 'coupon_saved', 'coupon', (int) $saved_id, ( $id ? 'کوپن ویرایش شد: ' : 'کوپن ساخته شد: ' ) . $coupon->get_code() );
+
+		return rest_ensure_response( self::shape_coupon( new WC_Coupon( $saved_id ) ) );
+	}
+
+	/**
+	 * حذف کوپن.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function coupon_delete( $request ) {
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			return SB_Auth::error( 'sb_no_woo', 'ووکامرس نصب نیست.', 400 );
+		}
+
+		$coupon = new WC_Coupon( (int) $request->get_param( 'id' ) );
+
+		if ( ! $coupon->get_id() ) {
+			return SB_Auth::error( 'sb_not_found', 'کوپن یافت نشد.', 404 );
+		}
+
+		$code = $coupon->get_code();
+		$coupon->delete( true );
+
+		SB_Activity::log( 'coupon_deleted', 'coupon', 0, 'کوپن حذف شد: ' . $code );
+
+		return rest_ensure_response( array( 'ok' => true, 'message' => 'کوپن حذف شد.' ) );
+	}
+
+	/**
+	 * لیست مشتریان فروشگاه.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function customers( $request ) {
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			return SB_Auth::error( 'sb_no_woo', 'ووکامرس نصب نیست.', 400 );
+		}
+
+		$paging = SB_REST::pagination( $request, 20, 50 );
+		$search = sanitize_text_field( (string) $request->get_param( 'search' ) );
+
+		$args = array(
+			'limit'   => $paging['per_page'],
+			'page'    => $paging['page'],
+			'paginate'=> true,
+			'orderby' => 'registered',
+			'order'   => 'DESC',
+			'return'  => 'objects',
+		);
+
+		if ( '' !== $search ) {
+			$args['search'] = '*' . $search . '*';
+			$args['search_fields'] = array( 'username', 'email', 'first_name', 'last_name' );
+		}
+
+		$role = sanitize_key( (string) $request->get_param( 'role' ) );
+		if ( in_array( $role, array( 'all', 'customer', 'subscriber' ), true ) ) {
+			if ( 'all' !== $role ) {
+				$args['role'] = $role;
+			}
+		} else {
+			$args['role'] = 'customer';
+		}
+
+		$result = wc_get_customers( $args );
+		$items  = array();
+
+		foreach ( $result->customers as $customer ) {
+			$items[] = array(
+				'id'         => (int) $customer->get_id(),
+				'name'       => trim( $customer->get_first_name() . ' ' . $customer->get_last_name() ) ?: $customer->get_username(),
+				'username'   => $customer->get_username(),
+				'email'      => $customer->get_email(),
+				'orders'     => (int) $customer->get_order_count(),
+				'spent'      => (float) $customer->get_total_spent(),
+				'registered' => $customer->get_date_created() ? $customer->get_date_created()->format( 'c' ) : '',
+				'city'       => $customer->get_billing_city(),
+				'phone'      => $customer->get_billing_phone(),
+			);
+		}
+
+		return rest_ensure_response(
+			array(
+				'items'    => $items,
+				'total'    => (int) $result->total,
+				'pages'    => (int) $result->max_num_pages,
+				'page'     => $paging['page'],
+				'per_page' => $paging['per_page'],
+			)
+		);
+	}
+
+	/**
+	 * یک مشتری با سفارش‌هایش.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function customer( $request ) {
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			return SB_Auth::error( 'sb_no_woo', 'ووکامرس نصب نیست.', 400 );
+		}
+
+		$user = get_user_by( 'id', (int) $request->get_param( 'id' ) );
+
+		if ( ! $user ) {
+			return SB_Auth::error( 'sb_not_found', 'مشتری یافت نشد.', 404 );
+		}
+
+		$customer = new WC_Customer( $user->ID );
+		$orders   = wc_get_orders(
+			array(
+				'customer' => $user->ID,
+				'limit'    => 10,
+				'orderby'  => 'date',
+				'order'    => 'DESC',
+				'return'   => 'objects',
+			)
+		);
+		$rows = array();
+		foreach ( $orders as $order ) {
+			$rows[] = self::shape_order( $order );
+		}
+
+		return rest_ensure_response(
+			array(
+				'id'         => (int) $user->ID,
+				'name'       => $customer->get_first_name() ? trim( $customer->get_first_name() . ' ' . $customer->get_last_name() ) : $user->display_name,
+				'username'   => $user->user_login,
+				'email'      => $customer->get_email(),
+				'orders'     => (int) $customer->get_order_count(),
+				'spent'      => (float) $customer->get_total_spent(),
+				'registered' => $customer->get_date_created() ? $customer->get_date_created()->format( 'c' ) : '',
+				'address'    => trim( implode( '، ', array_filter( array( $customer->get_billing_state(), $customer->get_billing_city(), $customer->get_billing_address_1() ) ) ) ),
+				'phone'      => $customer->get_billing_phone(),
+				'recent'     => $rows,
+			)
+		);
+	}
+
+	/**
+	 * لیست دیدگاه‌های محصول.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function reviews( $request ) {
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			return SB_Auth::error( 'sb_no_woo', 'ووکامرس نصب نیست.', 400 );
+		}
+
+		$paging = SB_REST::pagination( $request, 20, 50 );
+		$status = (string) $request->get_param( 'status' );
+
+		$args = array(
+			'post_type'      => 'product',
+			'comment_type'   => 'review',
+			'status'         => 'all' === $status || '' === $status ? 'all' : ( 'approve' === $status ? 'approve' : ( 'hold' === $status ? 'hold' : ( 'spam' === $status ? 'spam' : 'all' ) ) ),
+			'number'         => $paging['per_page'],
+			'offset'         => ( $paging['page'] - 1 ) * $paging['per_page'],
+			'orderby'        => 'comment_date_gmt',
+			'order'          => 'DESC',
+		);
+
+		$search = sanitize_text_field( (string) $request->get_param( 'search' ) );
+		if ( '' !== $search ) {
+			$args['search'] = $search;
+		}
+
+		$comments = get_comments( $args );
+		$total    = (int) get_comments( array_merge( $args, array( 'count' => true, 'number' => 0, 'offset' => 0 ) ) );
+		$items    = array();
+
+		foreach ( $comments as $comment ) {
+			$items[] = array(
+				'id'      => (int) $comment->comment_ID,
+				'author'  => $comment->comment_author,
+				'email'   => $comment->comment_author_email,
+				'content' => wp_strip_all_tags( $comment->comment_content ),
+				'rating'  => (int) get_comment_meta( $comment->comment_ID, 'rating', true ),
+				'status'  => (int) $comment->comment_approved === 1 ? 'approved' : ( 'spam' === $comment->comment_approved ? 'spam' : 'hold' ),
+				'date'    => $comment->comment_date,
+				'product' => array(
+					'id'   => (int) $comment->comment_post_ID,
+					'name' => get_the_title( $comment->comment_post_ID ),
+				),
+			);
+		}
+
+		return rest_ensure_response(
+			array(
+				'items'    => $items,
+				'total'    => $total,
+				'pages'    => (int) ceil( $total / $paging['per_page'] ),
+				'page'     => $paging['page'],
+				'per_page' => $paging['per_page'],
+			)
+		);
+	}
+
+	/**
+	 * تغییر وضعیت دیدگاه محصول.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function review_status( $request ) {
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			return SB_Auth::error( 'sb_no_woo', 'ووکامرس نصب نیست.', 400 );
+		}
+
+		$id   = (int) $request->get_param( 'id' );
+		$status = sanitize_key( (string) $request->get_param( 'status' ) );
+		$map  = array(
+			'approve' => 1,
+			'hold'    => 0,
+			'spam'    => 'spam',
+			'trash'   => 'trash',
+		);
+
+		if ( ! isset( $map[ $status ] ) ) {
+			return SB_Auth::error( 'sb_bad_status', 'وضعیت نامعتبر است.', 400 );
+		}
+
+		$comment = get_comment( $id );
+
+		if ( ! $comment ) {
+			return SB_Auth::error( 'sb_not_found', 'دیدگاه یافت نشد.', 404 );
+		}
+
+		wp_set_comment_status( $id, $map[ $status ] );
+
+		SB_Activity::log( 'review_status', 'review', $id, 'وضعیت دیدگاه محصول تغییر کرد: ' . $status );
+
+		return rest_ensure_response( array( 'ok' => true ) );
+	}
+
+	/**
+	 * پاسخ به دیدگاه محصول.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function review_reply( $request ) {
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			return SB_Auth::error( 'sb_no_woo', 'ووکامرس نصب نیست.', 400 );
+		}
+
+		$id      = (int) $request->get_param( 'id' );
+		$content = sanitize_textarea_field( (string) $request->get_param( 'content' ) );
+		$comment = get_comment( $id );
+
+		if ( ! $comment ) {
+			return SB_Auth::error( 'sb_not_found', 'دیدگاه یافت نشد.', 404 );
+		}
+
+		if ( '' === $content ) {
+			return SB_Auth::error( 'sb_missing', 'متن پاسخ را بنویسید.', 400 );
+		}
+
+		$reply_id = wp_insert_comment(
+			array(
+				'comment_post_ID'      => (int) $comment->comment_post_ID,
+				'comment_parent'       => $id,
+				'comment_content'      => $content,
+				'comment_author'       => wp_get_current_user()->display_name,
+				'comment_author_email' => wp_get_current_user()->user_email,
+				'comment_approved'     => 1,
+				'comment_type'         => 'review',
+			)
+		);
+
+		if ( ! $reply_id ) {
+			return SB_Auth::error( 'sb_save_failed', 'پاسخ ثبت نشد.', 500 );
+		}
+
+		return rest_ensure_response( array( 'ok' => true, 'id' => (int) $reply_id ) );
+	}
+
+	/**
+	 * حذف دیدگاه محصول.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function review_delete( $request ) {
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			return SB_Auth::error( 'sb_no_woo', 'ووکامرس نصب نیست.', 400 );
+		}
+
+		$id = (int) $request->get_param( 'id' );
+
+		if ( ! get_comment( $id ) ) {
+			return SB_Auth::error( 'sb_not_found', 'دیدگاه یافت نشد.', 404 );
+		}
+
+		wp_delete_comment( $id, true );
+
+		return rest_ensure_response( array( 'ok' => true ) );
+	}
+
+	/**
+	 * گزارش‌های فروشگاه.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function reports( $request ) {
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			return SB_Auth::error( 'sb_no_woo', 'ووکامرس نصب نیست.', 400 );
+		}
+
+		$days = max( 1, min( 365, (int) $request->get_param( 'days' ) ?: 30 ) );
+		$tz   = wp_timezone();
+		$end  = new DateTimeImmutable( 'now', $tz );
+		$from = $end->modify( '-' . ( $days - 1 ) . ' days' )->setTime( 0, 0, 0 );
+
+		$orders = wc_get_orders(
+			array(
+				'limit'        => 1000,
+				'status'       => array( 'processing', 'completed', 'on-hold' ),
+				'date_created' => $from->getTimestamp() . '...' . $end->modify( '+1 day' )->getTimestamp(),
+				'return'       => 'objects',
+			)
+		);
+
+		$total      = 0.0;
+		$count      = 0;
+		$items_sold = 0;
+		$by_status  = array();
+		$by_payment = array();
+		$daily      = array();
+		$products   = array();
+
+		for ( $i = $days - 1; $i >= 0; $i-- ) {
+			$day = $end->modify( "-{$i} days" )->format( 'Y-m-d' );
+			$daily[ $day ] = array( 'date' => $day, 'total' => 0.0, 'orders' => 0 );
+		}
+
+		foreach ( $orders as $order ) {
+			$status = $order->get_status();
+			$amount = (float) $order->get_total();
+			$day    = $order->get_date_created() ? $order->get_date_created()->date( 'Y-m-d' ) : '';
+			$pay    = $order->get_payment_method_title();
+			$pay    = '' !== $pay ? $pay : 'سایر';
+
+			if ( in_array( $status, array( 'processing', 'completed' ), true ) ) {
+				$total += $amount;
+				$count++;
+				if ( isset( $daily[ $day ] ) ) {
+					$daily[ $day ]['total'] += $amount;
+					$daily[ $day ]['orders']++;
+				}
+			}
+
+			if ( ! isset( $by_status[ $status ] ) ) {
+				$by_status[ $status ] = array( 'status' => $status, 'label' => wc_get_order_status_name( $status ), 'count' => 0, 'total' => 0.0 );
+			}
+			$by_status[ $status ]['count']++;
+			$by_status[ $status ]['total'] += $amount;
+
+			if ( ! isset( $by_payment[ $pay ] ) ) {
+				$by_payment[ $pay ] = array( 'label' => $pay, 'count' => 0, 'total' => 0.0 );
+			}
+			$by_payment[ $pay ]['count']++;
+			$by_payment[ $pay ]['total'] += $amount;
+
+			foreach ( $order->get_items() as $item ) {
+				$items_sold += (int) $item->get_quantity();
+				$pid = (int) $item->get_product_id();
+				if ( ! isset( $products[ $pid ] ) ) {
+					$products[ $pid ] = array(
+						'id'    => $pid,
+						'name'  => $item->get_name(),
+						'qty'   => 0,
+						'total' => 0.0,
+					);
+				}
+				$products[ $pid ]['qty']   += (int) $item->get_quantity();
+				$products[ $pid ]['total'] += (float) $item->get_total();
+			}
+		}
+
+		$products = array_values( $products );
+		usort( $products, static function ( $a, $b ) { return $b['total'] <=> $a['total']; } );
+
+		$status_list = array_values( $by_status );
+		usort( $status_list, static function ( $a, $b ) { return $b['count'] <=> $a['count']; } );
+
+		$payments = array_values( $by_payment );
+		usort( $payments, static function ( $a, $b ) { return $b['total'] <=> $a['total']; } );
+
+		return rest_ensure_response(
+			array(
+				'currency' => get_woocommerce_currency(),
+				'symbol'   => html_entity_decode( get_woocommerce_currency_symbol(), ENT_QUOTES, 'UTF-8' ),
+				'days'     => $days,
+				'total'    => round( $total, 2 ),
+				'orders'   => $count,
+				'items'    => $items_sold,
+				'average'  => $count > 0 ? round( $total / $count, 2 ) : 0,
+				'truncated'=> count( $orders ) >= 1000,
+				'daily'    => array_values( $daily ),
+				'products' => array_slice( $products, 0, 12 ),
+				'statuses' => $status_list,
+				'payments' => array_slice( $payments, 0, 10 ),
+			)
+		);
+	}
+
+	/**
+	 * تنظیمات فروشگاه.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function settings( $request ) {
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			return SB_Auth::error( 'sb_no_woo', 'ووکامرس نصب نیست.', 400 );
+		}
+
+		return rest_ensure_response( self::settings_data() );
+	}
+
+	/**
+	 * داده تنظیمات فروشگاه.
+	 *
+	 * @return array
+	 */
+	private static function settings_data() {
+		$currencies = get_woocommerce_currencies();
+
+		return array(
+			'currency'      => get_woocommerce_currency(),
+			'currency_symbol' => html_entity_decode( get_woocommerce_currency_symbol(), ENT_QUOTES, 'UTF-8' ),
+			'currencies'    => array_map(
+				static function ( $code, $name ) {
+					return array( 'code' => $code, 'label' => $name . ' (' . $code . ')' );
+				},
+				array_keys( $currencies ),
+				array_values( $currencies )
+			),
+			'store_name'    => get_option( 'woocommerce_store_name', get_option( 'blogname' ) ),
+			'store_address' => get_option( 'woocommerce_store_address', '' ),
+			'store_address_2' => get_option( 'woocommerce_store_address_2', '' ),
+			'store_city'    => get_option( 'woocommerce_store_city', '' ),
+			'store_postcode'=> get_option( 'woocommerce_store_postcode', '' ),
+			'store_country' => get_option( 'woocommerce_default_country', '' ),
+			'weight_unit'   => get_option( 'woocommerce_weight_unit', 'kg' ),
+			'dimension_unit'=> get_option( 'woocommerce_dimension_unit', 'cm' ),
+			'calc_taxes'    => 'yes' === get_option( 'woocommerce_calc_taxes', 'no' ),
+			'enable_coupons'=> 'yes' === get_option( 'woocommerce_enable_coupons', 'yes' ),
+			'price_decimals'=> (int) get_option( 'woocommerce_price_num_decimals', 0 ),
+			'price_thousand_sep' => get_option( 'woocommerce_price_thousand_sep', ',' ),
+			'price_decimal_sep'  => get_option( 'woocommerce_price_decimal_sep', '.' ),
+			'currency_pos'  => get_option( 'woocommerce_currency_pos', 'left' ),
+			'price_positions' => array(
+				array( 'slug' => 'left', 'label' => 'چپ' ),
+				array( 'slug' => 'right', 'label' => 'راست' ),
+				array( 'slug' => 'left_space', 'label' => 'چپ با فاصله' ),
+				array( 'slug' => 'right_space', 'label' => 'راست با فاصله' ),
+			),
+			'ship_to_countries' => get_option( 'woocommerce_ship_to_countries', '' ),
+			'enable_guest_checkout' => 'yes' === get_option( 'woocommerce_enable_guest_checkout', 'yes' ),
+			'enable_reviews' => 'yes' === get_option( 'woocommerce_enable_reviews', 'yes' ),
+		);
+	}
+
+	/**
+	 * ذخیره تنظیمات فروشگاه.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function settings_save( $request ) {
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			return SB_Auth::error( 'sb_no_woo', 'ووکامرس نصب نیست.', 400 );
+		}
+
+		$map = array(
+			'store_name'    => array( 'woocommerce_store_name', 'text' ),
+			'store_address' => array( 'woocommerce_store_address', 'text' ),
+			'store_address_2' => array( 'woocommerce_store_address_2', 'text' ),
+			'store_city'    => array( 'woocommerce_store_city', 'text' ),
+			'store_postcode'=> array( 'woocommerce_store_postcode', 'text' ),
+			'store_country' => array( 'woocommerce_default_country', 'text' ),
+			'weight_unit'   => array( 'woocommerce_weight_unit', 'text' ),
+			'dimension_unit'=> array( 'woocommerce_dimension_unit', 'text' ),
+		);
+
+		foreach ( $map as $param => $config ) {
+			if ( $request->has_param( $param ) ) {
+				update_option( $config[0], sanitize_text_field( (string) $request->get_param( $param ) ) );
+			}
+		}
+
+		$bool_map = array(
+			'calc_taxes'            => 'woocommerce_calc_taxes',
+			'enable_coupons'        => 'woocommerce_enable_coupons',
+			'enable_guest_checkout' => 'woocommerce_enable_guest_checkout',
+			'enable_reviews'        => 'woocommerce_enable_reviews',
+		);
+
+		foreach ( $bool_map as $param => $option ) {
+			if ( $request->has_param( $param ) ) {
+				update_option( $option, filter_var( $request->get_param( $param ), FILTER_VALIDATE_BOOLEAN ) ? 'yes' : 'no' );
+			}
+		}
+
+		if ( $request->has_param( 'currency' ) ) {
+			$currency  = strtoupper( sanitize_text_field( (string) $request->get_param( 'currency' ) ) );
+			$supported = get_woocommerce_currencies();
+			if ( isset( $supported[ $currency ] ) ) {
+				update_option( 'woocommerce_currency', $currency );
+			}
+		}
+
+		if ( $request->has_param( 'currency_pos' ) ) {
+			$pos = sanitize_key( (string) $request->get_param( 'currency_pos' ) );
+			if ( in_array( $pos, array( 'left', 'right', 'left_space', 'right_space' ), true ) ) {
+				update_option( 'woocommerce_currency_pos', $pos );
+			}
+		}
+
+		if ( $request->has_param( 'price_decimals' ) ) {
+			update_option( 'woocommerce_price_num_decimals', max( 0, min( 6, (int) $request->get_param( 'price_decimals' ) ) ) );
+		}
+
+		if ( $request->has_param( 'price_thousand_sep' ) ) {
+			update_option( 'woocommerce_price_thousand_sep', sanitize_text_field( (string) $request->get_param( 'price_thousand_sep' ) ) );
+		}
+
+		if ( $request->has_param( 'price_decimal_sep' ) ) {
+			update_option( 'woocommerce_price_decimal_sep', sanitize_text_field( (string) $request->get_param( 'price_decimal_sep' ) ) );
+		}
+
+		SB_Activity::log( 'woo_settings', 'woo', 0, 'تنظیمات فروشگاه ذخیره شد' );
+
+		return rest_ensure_response( self::settings_data() );
 	}
 }

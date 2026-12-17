@@ -1,7 +1,7 @@
 /* سایت‌بان — سرویس‌ورکر (کش پوسته اپ) */
 'use strict';
 
-var VERSION = 'sb-v17';
+var VERSION = 'sb-v18';
 var SHELL = [
 	'./',
 	'index.html',
