@@ -49,8 +49,7 @@
 			links.push({ path: 'site-settings', icon: 'gear', title: 'تنظیمات سایت', sub: 'عنوان، نمایش محتوا، دیدگاه، عضویت' });
 		}
 
-		links.push({ path: 'license', icon: 'shield', title: 'لایسنس و دستگاه‌ها', sub: 'کد لایسنس، خرید و دستگاه‌های مجاز' });
-		links.push({ path: 'settings', icon: 'sparkle', title: 'تنظیمات اپ', sub: 'ظاهر، بخش‌ها، تلگرام، لایسنس' });
+		links.push({ path: 'settings', icon: 'sparkle', title: 'تنظیمات اپ', sub: 'ظاهر، بخش‌ها، تلگرام و اعلان‌ها' });
 		links.push({ path: 'about', icon: 'shield', title: 'درباره', sub: 'نسخه، سایت متصل و امکانات' });
 
 		var html =
@@ -126,7 +125,6 @@
 			'</div>' +
 
 			'<button class="btn btn-block btn-danger" id="logout" style="margin-top:4px">قطع اتصال این گوشی از این سایت</button>' +
-			'<button class="btn btn-block btn-ghost" id="logout-all" style="margin-top:8px">خروج از همه دستگاه‌ها (به‌جز این گوشی)</button>' +
 			'<p class="tiny muted" style="text-align:center;margin-top:14px">سایت‌بان — مدیریت سایت از گوشی</p>';
 
 		return {
@@ -250,16 +248,6 @@
 					}, 'قطع اتصال');
 				});
 
-				root.querySelector('#logout-all').addEventListener('click', function () {
-					UI.confirm('همه دستگاه‌های دیگر از این سایت خارج شوند؟ این گوشی متصل می‌ماند.', async function () {
-						try {
-							var result = await API.post('/config/logout-all', { keep_current: true });
-							UI.toast(result.message || 'سایر دستگاه‌ها خارج شدند', 'ok');
-						} catch (error) {
-							UI.toast(error.message, 'err');
-						}
-					}, 'خروج دستگاه‌ها');
-				});
 			}
 		};
 	});
@@ -267,115 +255,6 @@
 	function scopeLabel(scope) {
 		return { admin: 'مدیر کامل', write: 'ویرایشگر', read: 'فقط مشاهده' }[scope] || scope || '';
 	}
-
-	/* ---------- لایسنس ---------- */
-
-	App.register('license', async function () {
-		var data = await API.get('/license/status');
-		var session = App.session || {};
-		var canAdmin = !!(
-			session.device && session.device.scope === 'admin' &&
-			session.user && session.user.can && session.user.can.admin
-		);
-
-		data = data || {};
-
-		var statePill = data.blocking
-			? '<span class="pill danger">لایسنس لازم است</span>'
-			: (data.valid
-				? '<span class="pill ok">فعال</span>'
-				: (data.demo ? '<span class="pill info">نمایشی</span>' : '<span class="pill warn">غیرفعال</span>'));
-
-		var html =
-			'<div class="card">' +
-			'<div class="card-title">' + Icons.svg('shield', 17) + ' وضعیت لایسنس</div>' +
-			'<div class="stack">' +
-			'<div class="row-between small"><span class="muted">وضعیت</span><span>' + statePill + '</span></div>' +
-			(data.key ? '<div class="row-between small"><span class="muted">کد لایسنس</span><span dir="ltr">' + UI.esc(data.key) + '</span></div>' : '') +
-			(data.plan ? '<div class="row-between small"><span class="muted">پلن</span><span>' + UI.esc(data.plan) + '</span></div>' : '') +
-			'<div class="row-between small"><span class="muted">دستگاه‌های فعال</span><span>' + UI.num(data.devices_used || 0) + (data.max_devices ? ' از ' + UI.num(data.max_devices) : '') + '</span></div>' +
-			(data.last_check_at ? '<div class="row-between small"><span class="muted">آخرین بررسی</span><span>' + UI.relative(data.last_check_at) + '</span></div>' : '') +
-			'</div>' +
-			(data.message ? '<div class="notice ' + (data.blocking ? 'warn' : '') + '" style="margin-top:10px">' + UI.esc(data.message) + '</div>' : '') +
-			(data.blocking ? '<p class="tiny muted" style="margin-top:8px">تا وقتی لایسنس فعال نشود، امکان تغییر محتوا و تنظیمات سایت از برنامه وجود ندارد؛ مشاهده همچنان باز است.</p>' : '') +
-			'</div>' +
-
-			(data.purchase_url ? '<div class="card">' +
-				'<div class="card-title">خرید لایسنس</div>' +
-				'<p class="tiny muted" style="margin-bottom:10px">برای دریافت کد لایسنس، صفحهٔ محصول را در ژاکت باز کنید.</p>' +
-				'<button class="btn btn-block' + (data.blocking ? ' btn-primary' : '') + '" id="license-buy">' + Icons.svg('cart', 15) + ' باز کردن صفحه خرید</button>' +
-				'</div>' : '') +
-
-			(canAdmin ? '<div class="card">' +
-				'<div class="card-title">وارد کردن کد لایسنس</div>' +
-				'<div class="field"><label>کد لایسنس</label>' +
-				'<input class="input" id="license-key" dir="ltr" autocomplete="off" placeholder="' + UI.esc(data.key || 'XXXX-XXXX-XXXX-XXXX') + '" /></div>' +
-				'<button class="btn btn-primary btn-block" id="license-activate">فعال‌سازی کد</button>' +
-				'<button class="btn btn-block" id="license-recheck" style="margin-top:8px">' + Icons.svg('refresh', 15) + ' بررسی دوبارهٔ وضعیت</button>' +
-				'</div>' : '<p class="tiny muted">برای فعال‌سازی لایسنس، اتصال با دسترسی مدیر لازم است.</p>') +
-
-			'<p class="tiny muted" style="text-align:center">پس از فعال‌سازی، این کد روی همین سایت ذخیره می‌شود و همهٔ دستگاه‌های مجاز از آن استفاده می‌کنند.</p>';
-
-		return {
-			html: html,
-			title: 'لایسنس',
-			back: true,
-			mount: function (root) {
-				var buy = root.querySelector('#license-buy');
-				if (buy) {
-					buy.addEventListener('click', function () {
-						App.openUrl(data.purchase_url);
-					});
-				}
-
-				var activate = root.querySelector('#license-activate');
-				if (activate) {
-					activate.addEventListener('click', async function () {
-						var input = root.querySelector('#license-key');
-						var key = input.value.trim();
-
-						if (!key) {
-							UI.toast('کد لایسنس را وارد کنید', 'err');
-							return;
-						}
-
-						activate.disabled = true;
-						activate.innerHTML = '<span class="spin"></span> در حال فعال‌سازی…';
-
-						try {
-							var result = await API.post('/license/activate', { key: key });
-							UI.toast(result.message || 'لایسنس فعال شد', 'ok');
-							App.session = null;
-							App.go('license', true);
-						} catch (error) {
-							UI.toast(error.message, 'err');
-							activate.disabled = false;
-							activate.textContent = 'فعال‌سازی کد';
-						}
-					});
-				}
-
-				var recheck = root.querySelector('#license-recheck');
-				if (recheck) {
-					recheck.addEventListener('click', async function () {
-						recheck.disabled = true;
-						recheck.innerHTML = '<span class="spin"></span> در حال بررسی…';
-
-						try {
-							var result = await API.post('/license/recheck', {});
-							UI.toast((result.license && result.license.message) || 'وضعیت بررسی شد', 'ok');
-							App.session = null;
-							App.go('license', true);
-						} catch (error) {
-							UI.toast(error.message, 'err');
-							recheck.disabled = false;
-							recheck.innerHTML = Icons.svg('refresh', 15) + ' بررسی دوبارهٔ وضعیت';
-						}
-					});
-				}
-			}
-		};
-	});
 
 	/* ---------- سلامت ---------- */
 
@@ -1044,15 +923,6 @@
 				'</div>' : '') +
 
 			(canAdmin ? '<div class="card">' +
-				'<div class="card-title">' + Icons.svg('shield', 17) + ' دسترسی و دستگاه‌ها</div>' +
-				'<div class="field"><label>سقف دستگاه‌های مجاز</label>' +
-				'<input class="input" type="number" min="1" max="50" id="max-devices" dir="ltr" value="' + UI.esc(config.max_devices || 3) + '" />' +
-				'<span class="tiny muted">هر دستگاه (گوشی یا مرورگر) یک اتصال حساب می‌شود.</span></div>' +
-				'<div class="field"><label>لینک خرید لایسنس</label>' +
-				'<input class="input" id="purchase-url" dir="ltr" placeholder="https://…" value="' + UI.esc(config.purchase_url || '') + '" /></div>' +
-				'</div>' : '') +
-
-			(canAdmin ? '<div class="card">' +
 				'<div class="card-title">اعلان‌های اپ</div>' +
 				'<p class="tiny muted" style="margin-bottom:8px">این موارد در اعلان‌های اپ (مثلاً دیدگاه تازه) نمایش داده می‌شوند.</p>' +
 				(function () {
@@ -1071,19 +941,6 @@
 				})() +
 				'<button class="btn btn-block btn-sm" id="save-prefs" style="margin-top:10px">ذخیرهٔ اعلان‌ها</button>' +
 				'</div>' : '') +
-
-			(canAdmin ? '<div class="card"><div class="card-title">دستگاه‌های متصل</div><div id="devices-body">' + UI.loading() + '</div>' +
-				'<button class="btn btn-block btn-danger btn-sm" id="logout-all" style="margin-top:10px">خروج از همهٔ دستگاه‌های دیگر</button></div>' : '') +
-
-			'<div class="card">' +
-			'<div class="card-title">لایسنس</div>' +
-			((config.license.product_configured
-				? '<div class="small">وضعیت: <strong class="' + (config.license.valid ? 'pill ok' : 'pill danger') + '">' + (config.license.valid ? 'فعال' : 'غیرفعال') + '</strong></div>' +
-					'<div class="field" style="margin-top:10px"><label>کد لایسنس</label><input class="input" id="license-key" dir="ltr" placeholder="' + UI.esc(config.license.key || '') + '" /></div>' +
-					'<button class="btn btn-block" id="license-save">فعال‌سازی</button>'
-				: '<p class="small muted">این نسخه بدون لایسنس اجرا می‌شود.</p>') +
-				(canAdmin ? '<label class="row-between small" style="padding:8px 0;margin-top:8px"><span>حالت نمایشی (تست بدون لایسنس)</span><input type="checkbox" id="license-demo"' + (config.license.demo ? ' checked' : '') + ' /></label>' : '')) +
-			'</div>' +
 
 			(canAdmin ? '<button class="btn btn-primary btn-block" id="save-config">ذخیره تنظیمات</button>' : '<p class="tiny muted">برای تغییر تنظیمات، اتصال با دسترسی مدیر لازم است.</p>');
 
@@ -1106,8 +963,6 @@
 					});
 				});
 				if (canAdmin) {
-					loadDevices(root);
-
 					var lockAdmin = root.querySelector('#lock-admin-login');
 
 					if (lockAdmin) {
@@ -1143,16 +998,11 @@
 						button.innerHTML = '<span class="spin"></span> ذخیره…';
 
 						try {
-							var demoEl = root.querySelector('#license-demo');
-
 							var lockEl = root.querySelector('#lock-admin-login');
 
 							await API.put('/config', {
 								modules: modules,
 								lock_admin_login: lockEl ? lockEl.checked : undefined,
-								max_devices: root.querySelector('#max-devices') ? Number(root.querySelector('#max-devices').value) || 3 : undefined,
-								purchase_url: root.querySelector('#purchase-url') ? root.querySelector('#purchase-url').value.trim() : undefined,
-								license_demo: demoEl ? demoEl.checked : undefined,
 								telegram: {
 									enabled: root.querySelector('#tg-enabled').checked,
 									token: root.querySelector('#tg-token').value.trim(),
@@ -1193,38 +1043,6 @@
 						});
 					}
 
-					var logoutAll = root.querySelector('#logout-all');
-					if (logoutAll) {
-						logoutAll.addEventListener('click', function () {
-							UI.confirm('از همهٔ دستگاه‌های دیگر خارج شوید؟ آن دستگاه‌ها باید دوباره متصل شوند.', async function () {
-								try {
-									var result = await API.post('/config/logout-all', { keep_current: true });
-									UI.toast(result.message || 'انجام شد', 'ok');
-									loadDevices(root);
-								} catch (error) {
-									UI.toast(error.message, 'err');
-								}
-							}, 'خروج از دستگاه‌ها');
-						});
-					}
-
-					var licenseButton = root.querySelector('#license-save');
-					if (licenseButton) {
-						licenseButton.addEventListener('click', async function () {
-							var key = root.querySelector('#license-key').value.trim();
-							if (!key) {
-								UI.toast('کد لایسنس را وارد کنید', 'err');
-								return;
-							}
-							try {
-								var result = await API.post('/license/activate', { key: key });
-								UI.toast(result.message || 'فعال شد', 'ok');
-								App.go('settings', true);
-							} catch (error) {
-								UI.toast(error.message, 'err');
-							}
-						});
-					}
 				}
 
 				root.querySelector('#tg-test').addEventListener('click', async function () {
@@ -1239,73 +1057,4 @@
 		};
 	});
 
-	function loadDevices(root) {
-		var body = root.querySelector('#devices-body');
-		if (!body) {
-			return;
-		}
-
-		API.get('/devices').then(function (data) {
-			var items = data.items || [];
-
-			body.innerHTML = items.length
-				? items.map(function (device) {
-					return '<div class="row-between small" style="padding:7px 0;border-bottom:1px dashed var(--line)">' +
-						'<div style="min-width:0"><div style="font-weight:600">' + UI.esc(device.name) + (device.id === data.current ? ' (این گوشی)' : '') + '</div>' +
-						'<div class="tiny muted">' + UI.esc(device.user) + ' • ' + UI.esc(scopeLabel(device.scope)) + ' • ' + UI.relative(device.last_seen) + '</div></div>' +
-						(!device.revoked
-							? '<div class="row" style="gap:4px">' +
-								'<button class="btn btn-sm" data-rename="' + device.id + '" data-name="' + UI.esc(device.name) + '" aria-label="تغییر نام">✎</button>' +
-								(device.id !== data.current ? '<button class="btn btn-sm btn-danger" data-revoke="' + device.id + '">قطع</button>' : '') +
-								'</div>'
-							: '<span class="pill danger">لغو شده</span>') +
-						'</div>';
-				}).join('')
-				: '<p class="small muted">دستگاهی ثبت نشده است.</p>';
-
-			body.querySelectorAll('[data-rename]').forEach(function (button) {
-				button.addEventListener('click', function () {
-					UI.sheet({
-						title: 'تغییر نام دستگاه',
-						html: '<div class="field"><label>نام تازه</label>' +
-							'<input class="input" id="device-name-input" value="' + UI.esc(button.getAttribute('data-name')) + '" /></div>' +
-							'<button class="btn btn-primary btn-block" id="device-name-save">ذخیره</button>',
-						onMount: function (sheet, close) {
-							sheet.querySelector('#device-name-save').addEventListener('click', async function () {
-								var name = sheet.querySelector('#device-name-input').value.trim();
-								if (!name) {
-									UI.toast('نام دستگاه را بنویسید', 'err');
-									return;
-								}
-								try {
-									await API.post('/devices/' + button.getAttribute('data-rename') + '/rename', { name: name });
-									UI.toast('نام دستگاه عوض شد', 'ok');
-									close();
-									loadDevices(root);
-								} catch (error) {
-									UI.toast(error.message, 'err');
-								}
-							});
-						}
-					});
-				});
-			});
-
-			body.querySelectorAll('[data-revoke]').forEach(function (button) {
-				button.addEventListener('click', function () {
-					UI.confirm('دسترسی این دستگاه قطع شود؟', async function () {
-						try {
-							await API.post('/devices/' + button.getAttribute('data-revoke') + '/revoke', {});
-							UI.toast('قطع شد', 'ok');
-							loadDevices(root);
-						} catch (error) {
-							UI.toast(error.message, 'err');
-						}
-					}, 'قطع دسترسی');
-				});
-			});
-		}).catch(function () {
-			body.innerHTML = '<p class="small muted">دریافت فهرست ممکن نشد.</p>';
-		});
-	}
 })();

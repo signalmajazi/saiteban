@@ -64,10 +64,17 @@ class SB_Plugins {
 		$only   = (string) $request->get_param( 'filter' );
 
 		$items = array();
+		$counts = array( 'total' => 0, 'active' => 0, 'inactive' => 0, 'updates' => 0 );
 
 		foreach ( $all as $file => $data ) {
 			$is_active = is_plugin_active( $file );
 			$has_update = isset( $update[ $file ] );
+
+			$counts['total']++;
+			$counts[ $is_active ? 'active' : 'inactive' ]++;
+			if ( $has_update ) {
+				$counts['updates']++;
+			}
 
 			$item = array(
 				'file'        => $file,
@@ -117,11 +124,14 @@ class SB_Plugins {
 		return rest_ensure_response(
 			array(
 				'items'      => $items,
-				'total'      => count( $items ),
-				'active'     => count( array_filter( $items, static function ( $row ) { return $row['active']; } ) ),
-				'updates'    => count( $update ),
+				'total'      => $counts['total'],
+				'active'     => $counts['active'],
+				'inactive'   => $counts['inactive'],
+				'updates'    => $counts['updates'],
+				'counts'     => $counts,
 				'can_install'=> current_user_can( 'install_plugins' ),
 				'can_delete' => current_user_can( 'delete_plugins' ),
+				'can_update' => current_user_can( 'update_plugins' ),
 			)
 		);
 	}

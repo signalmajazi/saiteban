@@ -27,11 +27,18 @@
 			search: pluginFilter.search
 		});
 
+		var counts = data.counts || {
+			total: data.total || 0,
+			active: data.active || 0,
+			inactive: Math.max(0, (data.total || 0) - (data.active || 0)),
+			updates: data.updates || 0
+		};
+
 		var filters = [
-			{ slug: 'all', label: 'همه (' + UI.num(data.total) + ')' },
-			{ slug: 'active', label: 'فعال' },
-			{ slug: 'inactive', label: 'غیرفعال' },
-			{ slug: 'updates', label: 'بروزرسانی' }
+			{ slug: 'all', label: 'همه (' + UI.num(counts.total) + ')' },
+			{ slug: 'active', label: 'فعال (' + UI.num(counts.active) + ')' },
+			{ slug: 'inactive', label: 'غیرفعال (' + UI.num(counts.inactive) + ')' },
+			{ slug: 'updates', label: 'بروزرسانی (' + UI.num(counts.updates) + ')' }
 		];
 
 		var html =
@@ -46,6 +53,11 @@
 			}).join('') + '</div>' +
 			'<div class="search"><input class="input" id="plugin-search" placeholder="جست‌وجوی افزونه" value="' + UI.esc(pluginFilter.search) + '" /></div>';
 
+		if (counts.updates > 0 && data.can_update !== false) {
+			html += '<button class="btn btn-primary btn-block" id="plugin-update-all" style="margin-bottom:10px">' +
+				Icons.svg('refresh', 15) + ' به‌روزرسانی همه (' + UI.num(counts.updates) + ')</button>';
+		}
+
 		if (!data.items.length) {
 			html += UI.empty('🧩', 'افزونه‌ای پیدا نشد.');
 		} else {
@@ -58,6 +70,7 @@
 				'<div class="row" style="gap:6px;flex-wrap:wrap">' +
 				'<button class="btn btn-sm" data-pbulk="activate">فعال‌سازی</button>' +
 				'<button class="btn btn-sm" data-pbulk="deactivate">غیرفعال‌سازی</button>' +
+				'<button class="btn btn-sm btn-primary" data-pbulk="update">' + Icons.svg('refresh', 13) + ' بروزرسانی</button>' +
 				'<button class="btn btn-sm btn-danger" data-pbulk="delete">حذف</button>' +
 				'</div>' +
 				'</div>' +
@@ -147,7 +160,32 @@
 							if (!files.length) {
 								return;
 							}
-							var labels = { activate: 'فعال‌سازی', deactivate: 'غیرفعال‌سازی', delete: 'حذف' };
+							var labels = { activate: 'فعال‌سازی', deactivate: 'غیرفعال‌سازی', delete: 'حذف', update: 'بروزرسانی' };
+
+							if (action === 'update') {
+								var updatable = data.items.filter(function (plugin) {
+									return files.indexOf(plugin.file) > -1 && plugin.update;
+								}).map(function (plugin) { return plugin.file; });
+
+								if (!updatable.length) {
+									UI.toast('برای افزونه‌های انتخاب‌شده بروزرسانی موجود نیست', 'err');
+									return;
+								}
+
+								UI.confirm('به‌روزرسانی ' + UI.num(updatable.length) + ' افزونه انجام شود؟', async function () {
+									button.disabled = true;
+									try {
+										var result = await API.post('/plugins/update', { files: updatable });
+										UI.toast(result.message || 'به‌روزرسانی انجام شد', result.failed ? 'err' : 'ok');
+										App.session = null;
+										App.go('plugins', true);
+									} catch (error) {
+										UI.toast(error.message, 'err');
+										button.disabled = false;
+									}
+								}, 'بروزرسانی');
+								return;
+							}
 
 							UI.confirm(labels[action] + ' ' + UI.num(files.length) + ' افزونه انجام شود؟' + (action === 'delete' ? ' حذف برگشت‌پذیر نیست.' : ''), async function () {
 								button.disabled = true;
@@ -162,6 +200,38 @@
 								}
 							}, labels[action]);
 						});
+					});
+				}
+
+				var updateAll = root.querySelector('#plugin-update-all');
+				if (updateAll) {
+					updateAll.addEventListener('click', async function () {
+						var fresh;
+						try {
+							fresh = await API.get('/plugins', { filter: 'updates', search: '' });
+						} catch (error) {
+							UI.toast(error.message, 'err');
+							return;
+						}
+						var files = (fresh.items || []).filter(function (plugin) { return plugin.update; }).map(function (plugin) { return plugin.file; });
+						if (!files.length) {
+							UI.toast('بروزرسانی‌ای موجود نیست', 'err');
+							return;
+						}
+						UI.confirm('همهٔ ' + UI.num(files.length) + ' افزونهٔ دارای بروزرسانی به‌روز شوند؟', async function () {
+							updateAll.disabled = true;
+							updateAll.innerHTML = '<span class="spin"></span> در حال به‌روزرسانی…';
+							try {
+								var result = await API.post('/plugins/update', { files: files });
+								UI.toast(result.message || 'به‌روزرسانی انجام شد', result.failed ? 'err' : 'ok');
+								App.session = null;
+								App.go('plugins', true);
+							} catch (error) {
+								UI.toast(error.message, 'err');
+								updateAll.disabled = false;
+								updateAll.innerHTML = Icons.svg('refresh', 15) + ' به‌روزرسانی همه';
+							}
+						}, 'به‌روزرسانی همه');
 					});
 				}
 
@@ -209,8 +279,6 @@
 				'<div class="tiny muted" style="margin-bottom:10px">' + UI.esc(plugin.file) +
 				(plugin.version ? ' • نسخه ' + UI.esc(plugin.version) : '') + '</div>' +
 				(plugin.description ? '<p class="small">' + UI.esc(UI.trim(plugin.description, 400)) + '</p>' : '') +
-				(plugin.update ? '<div class="notice warn">نسخه ' + UI.esc(plugin.update) + ' در دسترس است.</div>' : '') +
-
 				(plugin.update ? '<div class="notice warn">نسخه ' + UI.esc(plugin.update) + ' در دسترس است.</div>' +
 					'<button class="btn btn-primary btn-block" data-update style="margin-top:8px">' + Icons.svg('refresh', 15) + ' به‌روزرسانی به ' + UI.esc(plugin.update) + '</button>' : '') +
 
@@ -509,12 +577,13 @@
 					items: [],
 					total: 0,
 					hasMore: false,
-					loading: false,
+					seq: 0,
 					meta: { tabs: [], categories: [] }
 				};
 
 				function renderTabs() {
 					var tabs = state.meta.tabs && state.meta.tabs.length ? state.meta.tabs : [
+						{ slug: 'search', label: 'جست‌وجو' },
 						{ slug: 'popular', label: 'محبوب‌ترین' },
 						{ slug: 'new', label: 'تازه‌ترین' },
 						{ slug: 'recommended', label: 'پیشنهادی' },
@@ -674,11 +743,7 @@
 				}
 
 				async function load(reset) {
-					if (state.loading) {
-						return;
-					}
-
-					state.loading = true;
+					var seq = ++state.seq;
 
 					if (reset) {
 						state.page = 1;
@@ -693,12 +758,18 @@
 						page: state.page
 					};
 
-					if (state.tab === 'search' && state.q) {
+					if (state.q) {
 						params.q = state.q;
 					}
 
 					try {
 						var data = await API.get('/plugins/search', params);
+
+						// پاسخ قدیمی‌تر نباید نتیجه جست‌وجوی تازه را پاک کند.
+						if (seq !== state.seq) {
+							return;
+						}
+
 						state.meta.tabs = data.tabs || state.meta.tabs;
 						state.meta.categories = data.categories || state.meta.categories;
 						state.total = data.total || 0;
@@ -711,25 +782,24 @@
 						}
 
 						if (reset) {
-							renderTabs();
 							renderCats();
 						}
 
-						// روی جست‌وجو، تب «جست‌وجو» را فعال نشان می‌دهیم.
-						if (state.tab === 'search') {
-							renderTabs();
-						}
+						renderTabs();
 
-						totalEl.textContent = state.total ? UI.num(state.total) + ' افزونه یافت شد' : '';
+						totalEl.textContent = state.total
+							? UI.num(state.total) + ' افزونه یافت شد'
+							: (state.tab === 'search' && state.q ? 'افزونه‌ای پیدا نشد' : '');
 						renderList(false);
 					} catch (error) {
+						if (seq !== state.seq) {
+							return;
+						}
 						results.innerHTML = '<div class="notice err">' + UI.esc(error.message) + '</div>';
 					}
-
-					state.loading = false;
 				}
 
-				var search = UI.debounce(function () {
+				function runSearch() {
 					var query = input.value.trim();
 					state.q = query;
 
@@ -740,24 +810,20 @@
 					}
 
 					load(true);
-				}, 550);
+				}
+
+				var search = UI.debounce(runSearch, 450);
 
 				input.addEventListener('input', search);
-
-				// بارگذاری اولیه.
-				API.get('/plugins/search', { tab: 'popular', page: 1 }).then(function (data) {
-					state.meta.tabs = data.tabs || state.meta.tabs;
-					state.meta.categories = data.categories || state.meta.categories;
-					state.total = data.total || 0;
-					state.hasMore = !!data.has_more;
-					state.items = data.items || [];
-					renderTabs();
-					renderCats();
-					totalEl.textContent = state.total ? UI.num(state.total) + ' افزونه یافت شد' : '';
-					renderList(false);
-				}).catch(function (error) {
-					results.innerHTML = '<div class="notice err">' + UI.esc(error.message) + '</div>';
+				input.addEventListener('keydown', function (event) {
+					if (event.key === 'Enter') {
+						event.preventDefault();
+						runSearch();
+					}
 				});
+
+				// بارگذاری اولیه از خود load رد می‌شود تا با جست‌وجوی سریع تضاد نکند.
+				load(true);
 			}
 		});
 	}
