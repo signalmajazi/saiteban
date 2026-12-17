@@ -21,7 +21,7 @@ class SB_Media {
 	 * @return WP_REST_Response
 	 */
 	public static function index( $request ) {
-		$paging = SB_REST::pagination( $request, 30, 60 );
+		$paging = SB_REST::pagination( $request, 36, 96 );
 
 		$args = array(
 			'post_type'      => 'attachment',
@@ -38,26 +38,10 @@ class SB_Media {
 		}
 
 		$mime  = (string) $request->get_param( 'mime' );
-		$mimes = array(
-			'image'    => 'image',
-			'video'    => 'video',
-			'audio'    => 'audio',
-			'document' => array(
-				'application/pdf',
-				'application/msword',
-				'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-				'application/vnd.ms-excel',
-				'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-				'application/zip',
-				'text/csv',
-				'text/plain',
-			),
-		);
+		$mimes = self::mime_groups();
+
 		if ( isset( $mimes[ $mime ] ) ) {
 			$args['post_mime_type'] = $mimes[ $mime ];
-		} elseif ( 'other' === $mime ) {
-			// غیر از تصویر/ویدیو/صدا.
-			$args['post_mime_type'] = 'application';
 		}
 
 		$query = new WP_Query( $args );
@@ -74,8 +58,113 @@ class SB_Media {
 				'pages'    => (int) $query->max_num_pages,
 				'page'     => $paging['page'],
 				'per_page' => $paging['per_page'],
+				'counts'   => self::counts(),
 			)
 		);
+	}
+
+	/**
+	 * گروه‌های MIME برای فیلتر کتابخانه.
+	 *
+	 * @return array
+	 */
+	private static function mime_groups() {
+		return array(
+			'image'    => 'image',
+			'video'    => 'video',
+			'audio'    => 'audio',
+			'document' => array(
+				'application/pdf',
+				'application/msword',
+				'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+				'application/vnd.ms-excel',
+				'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+				'application/vnd.ms-powerpoint',
+				'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+				'application/zip',
+				'text/csv',
+				'text/plain',
+				'text/rtf',
+			),
+		);
+	}
+
+	/**
+	 * نوع یک فایل بر اساس MIME.
+	 *
+	 * @param string $mime نوع MIME.
+	 * @return string image|video|audio|document|other
+	 */
+	public static function kind_of( $mime ) {
+		$mime = strtolower( (string) $mime );
+
+		if ( 0 === strpos( $mime, 'image/' ) ) {
+			return 'image';
+		}
+
+		if ( 0 === strpos( $mime, 'video/' ) ) {
+			return 'video';
+		}
+
+		if ( 0 === strpos( $mime, 'audio/' ) ) {
+			return 'audio';
+		}
+
+		if ( in_array( $mime, self::mime_groups()['document'], true ) ) {
+			return 'document';
+		}
+
+		return 'other';
+	}
+
+	/**
+	 * شمارش فایل‌ها به تفکیک نوع (تصویر، ویدیو، صدا، سند).
+	 *
+	 * یک کوئری گروه‌بندی روی MIME و کش کوتاه؛ در فهرست‌های بزرگ هم سریع است.
+	 *
+	 * @param bool $fresh نادیده گرفتن کش.
+	 * @return array
+	 */
+	public static function counts( $fresh = false ) {
+		if ( ! $fresh ) {
+			$cached = get_transient( 'sb_media_counts' );
+
+			if ( is_array( $cached ) && isset( $cached['all'] ) ) {
+				return $cached;
+			}
+		}
+
+		global $wpdb;
+
+		$rows = $wpdb->get_results(
+			"SELECT post_mime_type, COUNT(*) AS total FROM {$wpdb->posts} WHERE post_type = 'attachment' AND post_status <> 'trash' GROUP BY post_mime_type"
+		);
+
+		$counts = array(
+			'all'      => 0,
+			'image'    => 0,
+			'video'    => 0,
+			'audio'    => 0,
+			'document' => 0,
+			'other'    => 0,
+		);
+
+		foreach ( (array) $rows as $row ) {
+			$total               = (int) $row->total;
+			$counts['all']      += $total;
+			$counts[ self::kind_of( $row->post_mime_type ) ] += $total;
+		}
+
+		set_transient( 'sb_media_counts', $counts, 300 );
+
+		return $counts;
+	}
+
+	/**
+	 * پاک‌کردن کش شمارش رسانه.
+	 */
+	public static function flush_counts() {
+		delete_transient( 'sb_media_counts' );
 	}
 
 	/**
@@ -134,6 +223,7 @@ class SB_Media {
 		}
 
 		SB_Activity::log( 'media_uploaded', 'attachment', $attachment_id, 'فایل بارگذاری شد: ' . basename( get_attached_file( $attachment_id ) ) );
+		self::flush_counts();
 
 		return rest_ensure_response( self::shape( get_post( $attachment_id ) ) );
 	}
@@ -160,6 +250,7 @@ class SB_Media {
 		wp_delete_attachment( $id, true );
 
 		SB_Activity::log( 'media_deleted', 'attachment', $id, 'فایل حذف شد: ' . $name );
+		self::flush_counts();
 
 		return rest_ensure_response( array( 'ok' => true, 'id' => $id ) );
 	}
@@ -295,6 +386,7 @@ class SB_Media {
 		}
 
 		SB_Activity::log( 'media_edited', 'attachment', (int) $new_id, 'تصویر ویرایش شد: ' . implode( '، ', $changed ) );
+		self::flush_counts();
 
 		return rest_ensure_response(
 			array_merge(
@@ -422,6 +514,7 @@ class SB_Media {
 		}
 
 		SB_Activity::log( 'media_bulk_deleted', 'attachment', 0, 'حذف دسته‌ای فایل‌ها: ' . $done . ' مورد' );
+		self::flush_counts();
 
 		return rest_ensure_response(
 			array(
@@ -442,27 +535,38 @@ class SB_Media {
 	private static function shape( $attachment ) {
 		$meta   = wp_get_attachment_metadata( $attachment->ID );
 		$sizes  = array();
+		$mime   = (string) $attachment->post_mime_type;
+		$kind   = self::kind_of( $mime );
+		$url    = wp_get_attachment_url( $attachment->ID );
+		$image  = wp_get_attachment_image_url( $attachment->ID, 'medium' );
 
 		if ( ! empty( $meta['sizes'] ) && is_array( $meta['sizes'] ) ) {
 			foreach ( $meta['sizes'] as $key => $size ) {
-				$url = wp_get_attachment_image_url( $attachment->ID, $key );
-				if ( $url ) {
-					$sizes[ $key ] = $url;
+				$size_url = wp_get_attachment_image_url( $attachment->ID, $key );
+				if ( $size_url ) {
+					$sizes[ $key ] = $size_url;
 				}
 			}
 		}
 
+		$file = (string) get_attached_file( $attachment->ID );
+
 		return array(
 			'id'        => (int) $attachment->ID,
-			'title'     => $attachment->post_title ? $attachment->post_title : basename( (string) get_attached_file( $attachment->ID ) ),
-			'mime'      => $attachment->post_mime_type,
-			'is_image'  => 0 === strpos( (string) $attachment->post_mime_type, 'image/' ),
-			'url'       => wp_get_attachment_url( $attachment->ID ),
-			'thumb'     => wp_get_attachment_image_url( $attachment->ID, 'medium' ) ? wp_get_attachment_image_url( $attachment->ID, 'medium' ) : wp_get_attachment_url( $attachment->ID ),
+			'title'     => $attachment->post_title ? $attachment->post_title : basename( $file ),
+			'filename'  => basename( $file ),
+			'mime'      => $mime,
+			'kind'      => $kind,
+			'is_image'  => 'image' === $kind,
+			'is_video'  => 'video' === $kind,
+			'is_audio'  => 'audio' === $kind,
+			'url'       => $url,
+			'thumb'     => $image ? $image : ( 'image' === $kind ? $url : '' ),
 			'sizes'     => $sizes,
 			'width'     => isset( $meta['width'] ) ? (int) $meta['width'] : 0,
 			'height'    => isset( $meta['height'] ) ? (int) $meta['height'] : 0,
 			'filesize'  => isset( $meta['filesize'] ) ? (int) $meta['filesize'] : 0,
+			'duration'  => isset( $meta['length_formatted'] ) ? (string) $meta['length_formatted'] : '',
 			'alt'       => (string) get_post_meta( $attachment->ID, '_wp_attachment_image_alt', true ),
 			'date'      => $attachment->post_date_gmt,
 		);

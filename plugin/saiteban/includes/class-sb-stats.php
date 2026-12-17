@@ -352,10 +352,12 @@ class SB_Stats {
 				continue;
 			}
 
+			$count = wp_count_posts( $slug );
+
 			$out[] = array(
 				'slug'  => $slug,
 				'name'  => (string) $type->labels->name,
-				'count' => (int) wp_count_posts( $slug )->publish,
+				'count' => (int) ( $count->publish ?? 0 ) + (int) ( $count->draft ?? 0 ) + (int) ( $count->pending ?? 0 ) + (int) ( $count->future ?? 0 ) + (int) ( $count->private ?? 0 ),
 			);
 		}
 

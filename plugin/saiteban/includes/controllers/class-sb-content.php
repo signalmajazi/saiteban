@@ -62,15 +62,39 @@ class SB_Content {
 
 		return rest_ensure_response(
 			array(
-				'items'     => $items,
-				'total'     => (int) $query->found_posts,
-				'pages'     => (int) $query->max_num_pages,
-				'page'      => $paging['page'],
-				'per_page'  => $paging['per_page'],
-				'languages' => self::languages(),
-				'lang'      => $lang,
+				'items'         => $items,
+				'total'         => (int) $query->found_posts,
+				'pages'         => (int) $query->max_num_pages,
+				'page'          => $paging['page'],
+				'per_page'      => $paging['per_page'],
+				'languages'     => self::languages(),
+				'lang'          => $lang,
+				'status_counts' => self::status_counts( $type ),
 			)
 		);
+	}
+
+	/**
+	 * شمارش نوشته‌های یک نوع به تفکیک وضعیت.
+	 *
+	 * @param string $type نوع محتوا.
+	 * @return array
+	 */
+	private static function status_counts( $type ) {
+		$counts = wp_count_posts( $type );
+
+		$out = array(
+			'publish' => (int) ( $counts->publish ?? 0 ),
+			'draft'   => (int) ( $counts->draft ?? 0 ),
+			'pending' => (int) ( $counts->pending ?? 0 ),
+			'future'  => (int) ( $counts->future ?? 0 ),
+			'private' => (int) ( $counts->private ?? 0 ),
+			'trash'   => (int) ( $counts->trash ?? 0 ),
+		);
+
+		$out['any'] = $out['publish'] + $out['draft'] + $out['pending'] + $out['future'] + $out['private'];
+
+		return $out;
 	}
 
 	/**
@@ -241,13 +265,15 @@ class SB_Content {
 			}
 
 			$count = wp_count_posts( $slug );
+			$total = (int) ( $count->publish ?? 0 ) + (int) ( $count->draft ?? 0 ) + (int) ( $count->pending ?? 0 ) + (int) ( $count->future ?? 0 ) + (int) ( $count->private ?? 0 );
 
 			$out[] = array(
-				'slug'  => $slug,
-				'name'  => (string) $type->labels->name,
-				'icon'  => (string) $type->menu_icon,
-				'count' => (int) ( isset( $count->publish ) ? $count->publish : 0 ),
-				'base'  => $slug === 'post' ? 'post' : ( $slug === 'page' ? 'page' : $slug ),
+				'slug'      => $slug,
+				'name'      => (string) $type->labels->name,
+				'icon'      => (string) $type->menu_icon,
+				'count'     => $total,
+				'published' => (int) ( $count->publish ?? 0 ),
+				'base'      => $slug === 'post' ? 'post' : ( $slug === 'page' ? 'page' : $slug ),
 			);
 		}
 

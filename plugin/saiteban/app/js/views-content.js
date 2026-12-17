@@ -5,7 +5,7 @@
 	var contentState = { type: 'post', status: 'any', search: '', page: 1, lang: '' };
 	window.__sbContentState = contentState;
 	var commentState = { status: 'hold', search: '' };
-	var mediaState = { search: '', mime: '' };
+	var mediaState = { search: '', mime: '', page: 1 };
 
 	/* ---------- لیست محتوا ---------- */
 
@@ -60,26 +60,37 @@
 			{ slug: 'trash', label: 'زباله‌دان' }
 		];
 
+		var statusCounts = data.status_counts || null;
+
 		var isPage = contentState.type === 'page';
 		var typeIcons = { post: 'pen', page: 'file', product: 'box' };
 		var currentType = typeList.filter(function (item) { return item.slug === contentState.type; })[0];
+		var currentLabel = (currentType && currentType.name) || (isPage ? 'برگه' : 'نوشته');
 
 		var html =
 			'<div class="content-hero">' +
 			'<div class="content-top">' +
 			'<button class="btn btn-primary btn-sm" id="new-post-top">' + Icons.svg('plus', 16) + ' ' + (isPage ? 'برگه جدید' : 'نوشته جدید') + '</button>' +
-			'<span class="tiny muted" style="flex:1">' + UI.num(data.total || 0) + ' مورد</span>' +
+			'<span class="content-count tiny muted">' + UI.num(data.total || 0) + ' مورد</span>' +
 			'<button class="btn btn-sm" id="export-csv">' + Icons.svg('download', 14) + ' CSV</button>' +
 			'</div>' +
-			'<div class="seg seg-block">' + typeList.map(function (item) {
-				return '<button data-type="' + UI.esc(item.slug) + '" class="' + (contentState.type === item.slug ? 'active' : '') + '">' +
-					Icons.svg(typeIcons[item.slug] || 'video', 16) + ' ' + UI.esc(item.name) +
-					(Number(item.count) ? ' <span class="type-count">' + UI.num(item.count) + '</span>' : '') +
+			'<div class="seg seg-block type-tabs" role="tablist">' + typeList.map(function (item) {
+				var active = contentState.type === item.slug;
+
+				return '<button type="button" role="tab" aria-selected="' + (active ? 'true' : 'false') + '" data-type="' + UI.esc(item.slug) + '" class="type-tab' + (active ? ' active' : '') + '" title="' + UI.esc(item.name) + '">' +
+					'<span class="type-ico">' + Icons.svg(typeIcons[item.slug] || 'video', 15) + '</span>' +
+					'<span class="type-name">' + UI.esc(item.name) + '</span>' +
+					'<span class="type-count">' + UI.num(item.count || 0) + '</span>' +
 					'</button>';
 			}).join('') + '</div>' +
-			'<div class="search"><input class="input" id="content-search" placeholder="جست‌وجو در ' + (isPage ? 'برگه‌ها' : 'نوشته‌ها') + '" value="' + UI.esc(contentState.search) + '" /></div>' +
-			'<div class="seg">' + statuses.map(function (item) {
-				return '<button data-status="' + item.slug + '" class="' + (contentState.status === item.slug ? 'active' : '') + '">' + item.label + '</button>';
+			'<div class="search"><input class="input" id="content-search" placeholder="جست‌وجو در ' + UI.esc(currentLabel) + '" value="' + UI.esc(contentState.search) + '" /></div>' +
+			'<div class="seg status-tabs">' + statuses.map(function (item) {
+				var count = statusCounts && typeof statusCounts[item.slug] !== 'undefined' ? statusCounts[item.slug] : null;
+
+				return '<button type="button" data-status="' + item.slug + '" class="' + (contentState.status === item.slug ? 'active' : '') + '">' +
+					'<span>' + item.label + '</span>' +
+					(count !== null ? '<span class="seg-count">' + UI.num(count) + '</span>' : '') +
+					'</button>';
 			}).join('') + '</div>' +
 			((data.languages && data.languages.length > 1)
 				? '<div class="seg">' +
@@ -369,45 +380,150 @@
 
 	/* ---------- رسانه ---------- */
 
+	var MEDIA_KINDS = [
+		{ slug: '', label: 'همه', icon: 'grid' },
+		{ slug: 'image', label: 'تصاویر', icon: 'image' },
+		{ slug: 'video', label: 'ویدیوها', icon: 'video' },
+		{ slug: 'audio', label: 'صداها', icon: 'music' },
+		{ slug: 'document', label: 'اسناد', icon: 'file' }
+	];
+
+	var MEDIA_KIND_LABELS = {
+		image: 'تصویر',
+		video: 'ویدیو',
+		audio: 'صدا',
+		document: 'سند',
+		other: 'فایل'
+	};
+
+	function mediaKindOf(item) {
+		if (item.kind) {
+			return item.kind;
+		}
+
+		if (item.is_image) {
+			return 'image';
+		}
+
+		var mime = String(item.mime || '');
+
+		if (mime.indexOf('video/') === 0) {
+			return 'video';
+		}
+
+		if (mime.indexOf('audio/') === 0) {
+			return 'audio';
+		}
+
+		return 'other';
+	}
+
+	function mediaTile(item) {
+		var kind = mediaKindOf(item);
+		var inner;
+
+		if (kind === 'image') {
+			inner = '<img src="' + UI.esc(item.thumb || item.url) + '" alt="' + UI.esc(item.alt || item.title || '') + '" loading="lazy" decoding="async" />';
+		} else if (kind === 'video' && item.thumb) {
+			inner = '<img src="' + UI.esc(item.thumb) + '" alt="" loading="lazy" decoding="async" />' +
+				'<span class="media-badge">' + Icons.svg('video', 12) + (item.duration ? ' ' + UI.esc(item.duration) : '') + '</span>';
+		} else if (kind === 'video') {
+			inner = '<div class="media-kind">' + Icons.svg('video', 24) + '<span>' + (item.duration ? UI.esc(item.duration) : 'ویدیو') + '</span></div>';
+		} else if (kind === 'audio') {
+			inner = '<div class="media-kind">' + Icons.svg('music', 24) + '<span>' + UI.esc((item.mime || '').split('/').pop() || 'صدا') + '</span></div>';
+		} else {
+			var name = String(item.filename || item.title || '');
+			var ext = name.indexOf('.') > -1 ? name.split('.').pop() : 'file';
+
+			inner = '<div class="media-kind">' + Icons.svg('file', 24) + '<span>' + UI.esc(String(ext).slice(0, 5)) + '</span></div>';
+		}
+
+		return '<div class="media-item media-' + kind + '" data-media="' + item.id + '" title="' + UI.esc(item.title || '') + '">' +
+			'<input type="checkbox" class="media-check" data-media-check="' + item.id + '" aria-label="انتخاب" />' +
+			inner +
+			'</div>';
+	}
+
+	function mediaSection(kind, list, total) {
+		if (!list.length) {
+			return '';
+		}
+
+		var meta = MEDIA_KINDS.filter(function (k) { return k.slug === kind; })[0] || { label: 'سایر', icon: 'file' };
+		var shown = typeof total === 'number' && total > 0 ? total : list.length;
+
+		return '<div class="media-section" data-media-section="' + kind + '">' +
+			'<div class="media-section-head">' + Icons.svg(meta.icon, 15) +
+			'<span>' + meta.label + '</span>' +
+			'<span class="type-count">' + UI.num(shown) + '</span></div>' +
+			'<div class="media-grid">' + list.map(mediaTile).join('') + '</div>' +
+			'</div>';
+	}
+
 	App.register('media', async function () {
 		if (!App.module('media')) {
 			return { html: UI.empty('🖼', 'بخش رسانه خاموش است.'), title: 'رسانه' };
 		}
 
-		var data = await API.get('/media', { per_page: 36, search: mediaState.search, mime: mediaState.mime });
-		var items = data.items || [];
+		var query = { per_page: 36, page: mediaState.page || 1, search: mediaState.search };
 
-		var mimeFilters = [
-			{ slug: '', label: 'همه' },
-			{ slug: 'image', label: 'تصویر' },
-			{ slug: 'video', label: 'ویدیو' },
-			{ slug: 'audio', label: 'صدا' },
-			{ slug: 'document', label: 'سند' }
-		];
+		if (mediaState.mime) {
+			query.mime = mediaState.mime;
+		}
+
+		var data = await API.get('/media', query);
+		var items = data.items || [];
+		var counts = data.counts || {};
+		var total = typeof counts.all !== 'undefined' ? counts.all : (data.total || 0);
 
 		var html =
-			'<button class="btn btn-primary btn-block" id="upload-media" style="margin-bottom:10px">' + Icons.svg('plus', 16) + ' آپلود فایل (چندتایی)</button>' +
+			'<div class="row media-actions">' +
+			'<button class="btn btn-primary btn-sm" id="upload-media">' + Icons.svg('plus', 16) + ' آپلود فایل</button>' +
+			'<span class="content-count tiny muted">' + UI.num(total) + ' فایل</span>' +
+			'</div>' +
 			'<input type="file" id="media-file" multiple class="hidden" />' +
-			'<div class="search"><input class="input" id="media-search" placeholder="جست‌وجوی فایل" value="' + UI.esc(mediaState.search) + '" /></div>' +
-			'<div class="seg">' + mimeFilters.map(function (item) {
-				return '<button data-mime="' + item.slug + '" class="' + (mediaState.mime === item.slug ? 'active' : '') + '">' + item.label + '</button>';
+			'<div class="search"><input class="input" id="media-search" placeholder="جست‌وجوی نام فایل" value="' + UI.esc(mediaState.search) + '" /></div>' +
+			'<div class="seg seg-block media-tabs" role="tablist">' + MEDIA_KINDS.map(function (item) {
+				var active = (mediaState.mime || '') === item.slug;
+				var count = item.slug === '' ? total : (counts[item.slug] || 0);
+
+				return '<button type="button" role="tab" aria-selected="' + (active ? 'true' : 'false') + '" data-mime="' + item.slug + '" class="type-tab' + (active ? ' active' : '') + '" title="' + item.label + '">' +
+					'<span class="type-ico">' + Icons.svg(item.icon, 15) + '</span>' +
+					'<span class="type-name">' + item.label + '</span>' +
+					'<span class="type-count">' + UI.num(count) + '</span>' +
+					'</button>';
 			}).join('') + '</div>' +
-			'<div class="row" style="gap:8px;margin-bottom:8px">' +
+			'<div class="media-toolbar">' +
 			'<label class="row tiny" style="gap:6px;flex:1"><input type="checkbox" id="media-check-all" /> انتخاب همه</label>' +
 			'<button class="btn btn-sm btn-danger" id="media-bulk-delete" style="display:none"></button>' +
 			'</div>';
 
 		if (!items.length) {
-			html += UI.empty('🖼', 'فایلی وجود ندارد.');
+			html += UI.empty('🖼', mediaState.search ? 'فایلی با این نام پیدا نشد.' : 'فایلی در این بخش نیست.');
+		} else if (mediaState.mime) {
+			html += mediaSection(mediaState.mime, items, counts[mediaState.mime]);
 		} else {
-			html += '<div class="media-grid">' + items.map(function (item) {
-				return '<div class="media-item" data-media="' + item.id + '">' +
-					'<input type="checkbox" class="media-check" data-media-check="' + item.id + '" style="position:absolute;top:6px;inset-inline-start:6px;z-index:2" aria-label="انتخاب" />' +
-					(item.is_image
-						? '<img src="' + UI.esc(item.thumb) + '" alt="" loading="lazy" />'
-						: '<div class="ext">' + UI.esc((item.mime || '').split('/').pop()) + '</div>') +
-					'</div>';
-			}).join('') + '</div>';
+			// نمای «همه»: هر نوع در بخش جدا تا عکس‌ها و ویدیوها قاطی نشوند.
+			var groups = { image: [], video: [], audio: [], document: [], other: [] };
+
+			items.forEach(function (item) {
+				var kind = mediaKindOf(item);
+				(groups[kind] || groups.other).push(item);
+			});
+
+			['image', 'video', 'audio', 'document', 'other'].forEach(function (kind) {
+				html += mediaSection(kind, groups[kind], mediaState.search ? 0 : (kind === 'other' ? 0 : counts[kind]));
+			});
+		}
+
+		if (data.pages > 1) {
+			var current = data.page || 1;
+
+			html += '<div class="pager">' +
+				'<button class="btn btn-sm" data-media-page="' + (current - 1) + '"' + (current <= 1 ? ' disabled' : '') + '>قبلی</button>' +
+				'<span class="tiny muted">صفحه ' + UI.num(current) + ' از ' + UI.num(data.pages) + '</span>' +
+				'<button class="btn btn-sm" data-media-page="' + (current + 1) + '"' + (current >= data.pages ? ' disabled' : '') + '>بعدی</button>' +
+				'</div>';
 		}
 
 		return {
@@ -418,12 +534,24 @@
 				var search = root.querySelector('#media-search');
 				search.addEventListener('input', UI.debounce(function () {
 					mediaState.search = search.value.trim();
+					mediaState.page = 1;
 					App.go('media', true);
 				}, 500));
 
 				root.querySelectorAll('[data-mime]').forEach(function (button) {
 					button.addEventListener('click', function () {
 						mediaState.mime = button.getAttribute('data-mime');
+						mediaState.page = 1;
+						App.go('media', true);
+					});
+				});
+
+				root.querySelectorAll('[data-media-page]').forEach(function (button) {
+					button.addEventListener('click', function () {
+						if (button.disabled) {
+							return;
+						}
+						mediaState.page = Number(button.getAttribute('data-media-page')) || 1;
 						App.go('media', true);
 					});
 				});
@@ -452,6 +580,8 @@
 					}
 					UI.toast(UI.num(done) + ' فایل آپلود شد' + (failed ? ' و ' + UI.num(failed) + ' ناموفق بود.' : '.'), failed ? 'err' : 'ok');
 					if (done) {
+						mediaState.page = 1;
+						mediaState.mime = '';
 						App.go('media', true);
 					}
 				});
@@ -527,12 +657,27 @@
 							return;
 						}
 
+						var kind = mediaKindOf(media);
+						var preview;
+
+						if (kind === 'video') {
+							preview = '<video src="' + UI.esc(media.url) + '" controls playsinline preload="metadata" style="width:100%;max-height:55vh;border-radius:14px;background:#000"></video>';
+						} else if (kind === 'audio') {
+							preview = '<audio src="' + UI.esc(media.url) + '" controls preload="metadata" style="width:100%"></audio>';
+						} else if (kind === 'image') {
+							preview = '<img src="' + UI.esc(media.url) + '" alt="' + UI.esc(media.alt || media.title || '') + '" style="width:100%;border-radius:14px" />';
+						} else {
+							preview = '<div class="media-file-box">' + Icons.svg('file', 34) +
+								'<div class="small" style="margin-top:6px;overflow-wrap:anywhere">' + UI.esc(media.filename || media.title || '') + '</div></div>';
+						}
+
 						UI.sheet({
 							title: media.title,
 							html:
-								'<img src="' + UI.esc(media.url) + '" alt="" style="width:100%;border-radius:14px" />' +
-								'<p class="tiny muted" style="margin-top:8px">' + UI.esc(media.mime) + ' • ' + UI.bytes(media.filesize) +
-								(media.width ? ' • ' + UI.num(media.width) + '×' + UI.num(media.height) : '') + '</p>' +
+								preview +
+								'<p class="tiny muted" style="margin-top:8px">' + (MEDIA_KIND_LABELS[kind] || 'فایل') + ' • ' + UI.esc(media.mime) + ' • ' + UI.bytes(media.filesize) +
+								(media.width ? ' • ' + UI.num(media.width) + '×' + UI.num(media.height) : '') +
+								(media.duration ? ' • ' + UI.esc(media.duration) : '') + '</p>' +
 								'<div class="row" style="gap:8px;margin-top:10px">' +
 								(media.is_image
 									? '<button class="btn btn-sm btn-primary" id="edit-file" style="flex:1">' + Icons.svg('pen', 14) + ' ویرایش و برش</button>'
