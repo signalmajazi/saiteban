@@ -142,6 +142,29 @@
 		return buildUrlFor(API.router, route, query);
 	}
 
+	/**
+	 * آدرس کامل یک مسیر REST با همان درگاهی که اکنون کار می‌کند
+	 * (برای باز کردن لینک امضاشده در مرورگر/دانلود).
+	 *
+	 * @param {string} path  مسیر بدون پیشوند، مثل ‎/backup/file‎.
+	 * @param {object} query پارامترها.
+	 * @returns {string}
+	 */
+	API.url = function (path, query) {
+		var full = '/' + NS + path;
+		var params = {};
+
+		Object.keys(query || {}).forEach(function (key) {
+			params[key] = query[key];
+		});
+
+		if (API.router !== 'pretty' && API.router !== 'query') {
+			params.sb_route = full;
+		}
+
+		return buildUrlFor(API.router, full, params);
+	};
+
 	function hex(buffer) {
 		var bytes = new Uint8Array(buffer);
 		var out = '';
@@ -372,8 +395,8 @@
 	 * @returns {boolean}
 	 */
 	function shouldTryNext(error, method, path) {
-		// پاسخ پیام اتصال یا ثبت دستگاه را دوباره نمی‌فرستیم.
-		if (path === '/pair' || path === '/admin-login') {
+		// پاسخ پیام اتصال، ورود یا ثبت دستگاه را دوباره نمی‌فرستیم.
+		if (path === '/pair' || path === '/admin-login' || path === '/login/password' || path === '/login/app-password') {
 			return false;
 		}
 
@@ -702,26 +725,22 @@
 
 	/* ---------- اتصال ---------- */
 
-	API.pair = async function (rawBase, code, deviceName) {
-		var probe = await API.probe(rawBase);
-
-		if (!probe.ok) {
-			throw new API.Error(probe.message, 0, probe.reason);
-		}
-
+	/**
+	 * ساخت نشست دستگاه بعد از تأیید سایت (مشترک بین کد اتصال، رمز وردپرس و رمز برنامه).
+	 *
+	 * @param {object} probe خروجی API.probe.
+	 * @param {string} path  مسیر ورود.
+	 * @param {object} body  بدنه درخواست.
+	 * @returns {Promise<{record:object, data:object}>}
+	 */
+	async function finishLogin(probe, path, body) {
 		API.site = { base: probe.base, router: probe.router };
 		API.router = probe.router;
 
 		var data;
 
 		try {
-			data = await request('POST', '/pair', {
-				body: {
-					code: code,
-					device_name: deviceName || API.guessDeviceName(),
-					platform: API.platform()
-				}
-			});
+			data = await request('POST', path, { body: body });
 		} catch (error) {
 			API.site = null;
 			throw error;
@@ -775,6 +794,76 @@
 		API.router = API.site.router;
 
 		return { record: API.site, data: data };
+	}
+
+	/**
+	 * اتصال با کد یک‌بارمصرف (ساخت آدرس اتصال در پیشخوان).
+	 *
+	 * @param {string} rawBase    آدرس سایت.
+	 * @param {string} code       کد ۸ کاراکتری.
+	 * @param {string} deviceName نام دستگاه.
+	 * @returns {Promise<{record:object, data:object}>}
+	 */
+	API.pair = async function (rawBase, code, deviceName) {
+		var probe = await API.probe(rawBase);
+
+		if (!probe.ok) {
+			throw new API.Error(probe.message, 0, probe.reason);
+		}
+
+		return finishLogin(probe, '/pair', {
+			code: code,
+			device_name: deviceName || API.guessDeviceName(),
+			platform: API.platform()
+		});
+	};
+
+	/**
+	 * ورود با نام کاربری و رمز وردپرس.
+	 *
+	 * @param {string} rawBase    آدرس سایت.
+	 * @param {string} login      نام کاربری یا ایمیل.
+	 * @param {string} password   رمز عبور.
+	 * @param {string} deviceName نام دستگاه.
+	 * @returns {Promise<{record:object, data:object}>}
+	 */
+	API.loginPassword = async function (rawBase, login, password, deviceName) {
+		var probe = await API.probe(rawBase);
+
+		if (!probe.ok) {
+			throw new API.Error(probe.message, 0, probe.reason);
+		}
+
+		return finishLogin(probe, '/login/password', {
+			login: String(login || '').trim(),
+			password: String(password || ''),
+			device_name: deviceName || API.guessDeviceName(),
+			platform: API.platform()
+		});
+	};
+
+	/**
+	 * ورود با Application Password وردپرس.
+	 *
+	 * @param {string} rawBase    آدرس سایت.
+	 * @param {string} login      نام کاربری.
+	 * @param {string} password   رمز برنامه.
+	 * @param {string} deviceName نام دستگاه.
+	 * @returns {Promise<{record:object, data:object}>}
+	 */
+	API.loginAppPassword = async function (rawBase, login, password, deviceName) {
+		var probe = await API.probe(rawBase);
+
+		if (!probe.ok) {
+			throw new API.Error(probe.message, 0, probe.reason);
+		}
+
+		return finishLogin(probe, '/login/app-password', {
+			login: String(login || '').trim(),
+			password: String(password || '').replace(/\s+/g, ''),
+			device_name: deviceName || API.guessDeviceName(),
+			platform: API.platform()
+		});
 	};
 
 	API.useSite = function (id) {

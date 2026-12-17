@@ -2,10 +2,10 @@
 (function () {
 	'use strict';
 
-	var contentState = { type: 'post', status: 'any', search: '', page: 1 };
+	var contentState = { type: 'post', status: 'any', search: '', page: 1, lang: '' };
 	window.__sbContentState = contentState;
 	var commentState = { status: 'hold', search: '' };
-	var mediaState = { search: '' };
+	var mediaState = { search: '', mime: '' };
 
 	/* ---------- لیست محتوا ---------- */
 
@@ -47,7 +47,8 @@
 			status: contentState.status,
 			search: contentState.search,
 			page: contentState.page,
-			per_page: 20
+			per_page: 20,
+			lang: contentState.lang
 		});
 
 		var statuses = [
@@ -67,7 +68,8 @@
 			'<div class="content-hero">' +
 			'<div class="content-top">' +
 			'<button class="btn btn-primary btn-sm" id="new-post-top">' + Icons.svg('plus', 16) + ' ' + (isPage ? 'برگه جدید' : 'نوشته جدید') + '</button>' +
-			'<span class="tiny muted">' + UI.num(data.total || 0) + ' مورد</span>' +
+			'<span class="tiny muted" style="flex:1">' + UI.num(data.total || 0) + ' مورد</span>' +
+			'<button class="btn btn-sm" id="export-csv">' + Icons.svg('download', 14) + ' CSV</button>' +
 			'</div>' +
 			'<div class="seg seg-block">' + typeList.map(function (item) {
 				return '<button data-type="' + UI.esc(item.slug) + '" class="' + (contentState.type === item.slug ? 'active' : '') + '">' +
@@ -79,6 +81,13 @@
 			'<div class="seg">' + statuses.map(function (item) {
 				return '<button data-status="' + item.slug + '" class="' + (contentState.status === item.slug ? 'active' : '') + '">' + item.label + '</button>';
 			}).join('') + '</div>' +
+			((data.languages && data.languages.length > 1)
+				? '<div class="seg">' +
+					'<button data-lang="" class="' + (!contentState.lang ? 'active' : '') + '">همه زبان‌ها</button>' +
+					data.languages.map(function (lang) {
+						return '<button data-lang="' + UI.esc(lang.slug) + '" class="' + (contentState.lang === lang.slug ? 'active' : '') + '">' + UI.esc(lang.name || lang.slug) + '</button>';
+					}).join('') + '</div>'
+				: '') +
 			'</div>';
 
 		if (!data.items.length) {
@@ -109,13 +118,16 @@
 					(post.status === 'trash'
 						? '<button type="button" class="btn btn-sm btn-primary" data-restore-post="' + post.id + '" style="position:absolute;top:8px;inset-inline-end:8px;z-index:2">بازگردانی</button>'
 						: '') +
+					'<input type="checkbox" class="post-check" data-post-check="' + post.id + '" style="position:absolute;top:8px;inset-inline-start:8px;z-index:2" aria-label="انتخاب" />' +
 					'<div class="post-card-thumb">' +
 					(post.featured
 						? '<img src="' + UI.esc(post.featured) + '" alt="" loading="lazy" />'
 						: '<span class="ph">' + Icons.svg('image', 22) + '</span>') +
 					'</div>' +
 					'<div class="post-card-body">' +
-					'<div class="post-card-top">' + UI.statusPill(post.status) + '</div>' +
+					'<div class="post-card-top">' + UI.statusPill(post.status) +
+					'<button type="button" class="btn btn-sm" data-dup-post="' + post.id + '" title="تکثیر" aria-label="تکثیر" style="padding:2px 8px">⧉</button>' +
+					'</div>' +
 					'<h3 class="post-card-title">' + UI.esc(post.title) + '</h3>' +
 					(excerpt ? '<p class="post-card-excerpt">' + UI.esc(excerpt) + '</p>' : '') +
 					'<div class="post-card-meta">' +
@@ -124,7 +136,18 @@
 					'</div>' +
 					'</div>' +
 					'</article>';
-			}).join('') + '</div>';
+			}).join('') + '</div>' +
+				'<div class="card" id="post-bulk" style="display:none">' +
+				'<div class="small" id="post-bulk-count" style="margin-bottom:8px"></div>' +
+				'<div class="row" style="gap:6px;flex-wrap:wrap">' +
+				'<button class="btn btn-sm" data-post-bulk="status" data-bulk-status="publish">انتشار</button>' +
+				'<button class="btn btn-sm" data-post-bulk="status" data-bulk-status="draft">پیش‌نویس</button>' +
+				'<button class="btn btn-sm" data-post-bulk="trash">زباله‌دان</button>' +
+				'<button class="btn btn-sm" data-post-bulk="restore">بازگردانی</button>' +
+				'<button class="btn btn-sm btn-danger" data-post-bulk="delete">حذف قطعی</button>' +
+				'</div>' +
+				'<button class="btn btn-sm btn-block" id="post-bulk-clear" style="margin-top:6px">لغو انتخاب</button>' +
+				'</div>';
 
 			if (data.pages > 1) {
 				html += '<div class="pager">' +
@@ -174,10 +197,133 @@
 					App.go('content');
 				}, 500));
 
+				root.querySelectorAll('[data-lang]').forEach(function (button) {
+					button.addEventListener('click', function () {
+						contentState.lang = button.getAttribute('data-lang');
+						contentState.page = 1;
+						App.go('content');
+					});
+				});
+
+				var exportButton = root.querySelector('#export-csv');
+				if (exportButton) {
+					exportButton.addEventListener('click', async function () {
+						exportButton.disabled = true;
+						try {
+							var result = await API.get('/posts/export', {
+								type: contentState.type,
+								status: contentState.status,
+								search: contentState.search
+							});
+							var blob = new Blob([result.csv || ''], { type: 'text/csv;charset=utf-8' });
+							var url = URL.createObjectURL(blob);
+							var link = document.createElement('a');
+							link.href = url;
+							link.download = result.filename || 'posts.csv';
+							document.body.appendChild(link);
+							link.click();
+							document.body.removeChild(link);
+							setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+							UI.toast(UI.num(result.count || 0) + ' مورد در فایل CSV ذخیره شد', 'ok');
+						} catch (error) {
+							UI.toast(error.message, 'err');
+						}
+						exportButton.disabled = false;
+					});
+				}
+
+				var bulkBar = root.querySelector('#post-bulk');
+
+				function selectedPostIds() {
+					var ids = [];
+					root.querySelectorAll('[data-post-check]').forEach(function (input) {
+						if (input.checked) {
+							ids.push(Number(input.getAttribute('data-post-check')));
+						}
+					});
+					return ids;
+				}
+
+				function refreshPostBulk() {
+					if (!bulkBar) {
+						return;
+					}
+					var ids = selectedPostIds();
+					bulkBar.style.display = ids.length ? '' : 'none';
+					var count = bulkBar.querySelector('#post-bulk-count');
+					if (count) {
+						count.textContent = UI.num(ids.length) + ' مورد انتخاب شد';
+					}
+				}
+
+				root.querySelectorAll('[data-post-check]').forEach(function (input) {
+					input.addEventListener('click', function (event) {
+						event.stopPropagation();
+					});
+					input.addEventListener('change', refreshPostBulk);
+				});
+
+				if (bulkBar) {
+					bulkBar.querySelectorAll('[data-post-bulk]').forEach(function (button) {
+						button.addEventListener('click', function (event) {
+							event.stopPropagation();
+							var action = button.getAttribute('data-post-bulk');
+							var ids = selectedPostIds();
+							if (!ids.length) {
+								return;
+							}
+							var payload = { action: action, ids: ids };
+							if (action === 'status') {
+								payload.status = button.getAttribute('data-bulk-status');
+							}
+							var confirmText = action === 'delete'
+								? 'این ' + UI.num(ids.length) + ' مورد برای همیشه حذف شوند؟'
+								: 'عملیات دسته‌ای روی ' + UI.num(ids.length) + ' مورد انجام شود؟';
+
+							UI.confirm(confirmText, async function () {
+								button.disabled = true;
+								try {
+									var result = await API.post('/posts/bulk', payload);
+									UI.toast(result.message || 'انجام شد', result.failed ? 'err' : 'ok');
+									App.go('content', true);
+								} catch (error) {
+									UI.toast(error.message, 'err');
+									button.disabled = false;
+								}
+							}, 'تأیید');
+						});
+					});
+
+					var clear = bulkBar.querySelector('#post-bulk-clear');
+					if (clear) {
+						clear.addEventListener('click', function () {
+							root.querySelectorAll('[data-post-check]').forEach(function (input) {
+								input.checked = false;
+							});
+							refreshPostBulk();
+						});
+					}
+				}
+
+				root.querySelectorAll('[data-dup-post]').forEach(function (button) {
+					button.addEventListener('click', async function (event) {
+						event.stopPropagation();
+						button.disabled = true;
+						try {
+							var result = await API.post('/posts/' + button.getAttribute('data-dup-post') + '/duplicate', {});
+							UI.toast(result.message || 'تکثیر شد', 'ok');
+							App.go('content', true);
+						} catch (error) {
+							UI.toast(error.message, 'err');
+							button.disabled = false;
+						}
+					});
+				});
+
 				root.querySelectorAll('[data-post]').forEach(function (item) {
 					item.addEventListener('click', function (event) {
-						// دکمه بازگردانی نباید ویرایشگر را باز کند.
-						if (event.target.closest('[data-restore-post]')) {
+						// دکمه بازگردانی/انتخاب/تکثیر نباید ویرایشگر را باز کند.
+						if (event.target.closest('[data-restore-post], [data-post-check], [data-dup-post]')) {
 							return;
 						}
 
@@ -228,19 +374,35 @@
 			return { html: UI.empty('🖼', 'بخش رسانه خاموش است.'), title: 'رسانه' };
 		}
 
-		var data = await API.get('/media', { per_page: 36, search: mediaState.search });
+		var data = await API.get('/media', { per_page: 36, search: mediaState.search, mime: mediaState.mime });
 		var items = data.items || [];
 
+		var mimeFilters = [
+			{ slug: '', label: 'همه' },
+			{ slug: 'image', label: 'تصویر' },
+			{ slug: 'video', label: 'ویدیو' },
+			{ slug: 'audio', label: 'صدا' },
+			{ slug: 'document', label: 'سند' }
+		];
+
 		var html =
-			'<button class="btn btn-primary btn-block" id="upload-media" style="margin-bottom:10px">' + Icons.svg('plus', 16) + ' آپلود عکس</button>' +
-			'<input type="file" id="media-file" accept="image/*" class="hidden" />' +
-			'<div class="search"><input class="input" id="media-search" placeholder="جست‌وجوی فایل" value="' + UI.esc(mediaState.search) + '" /></div>';
+			'<button class="btn btn-primary btn-block" id="upload-media" style="margin-bottom:10px">' + Icons.svg('plus', 16) + ' آپلود فایل (چندتایی)</button>' +
+			'<input type="file" id="media-file" multiple class="hidden" />' +
+			'<div class="search"><input class="input" id="media-search" placeholder="جست‌وجوی فایل" value="' + UI.esc(mediaState.search) + '" /></div>' +
+			'<div class="seg">' + mimeFilters.map(function (item) {
+				return '<button data-mime="' + item.slug + '" class="' + (mediaState.mime === item.slug ? 'active' : '') + '">' + item.label + '</button>';
+			}).join('') + '</div>' +
+			'<div class="row" style="gap:8px;margin-bottom:8px">' +
+			'<label class="row tiny" style="gap:6px;flex:1"><input type="checkbox" id="media-check-all" /> انتخاب همه</label>' +
+			'<button class="btn btn-sm btn-danger" id="media-bulk-delete" style="display:none"></button>' +
+			'</div>';
 
 		if (!items.length) {
 			html += UI.empty('🖼', 'فایلی وجود ندارد.');
 		} else {
 			html += '<div class="media-grid">' + items.map(function (item) {
 				return '<div class="media-item" data-media="' + item.id + '">' +
+					'<input type="checkbox" class="media-check" data-media-check="' + item.id + '" style="position:absolute;top:6px;inset-inline-start:6px;z-index:2" aria-label="انتخاب" />' +
 					(item.is_image
 						? '<img src="' + UI.esc(item.thumb) + '" alt="" loading="lazy" />'
 						: '<div class="ext">' + UI.esc((item.mime || '').split('/').pop()) + '</div>') +
@@ -259,6 +421,13 @@
 					App.go('media', true);
 				}, 500));
 
+				root.querySelectorAll('[data-mime]').forEach(function (button) {
+					button.addEventListener('click', function () {
+						mediaState.mime = button.getAttribute('data-mime');
+						App.go('media', true);
+					});
+				});
+
 				var input = root.querySelector('#media-file');
 
 				root.querySelector('#upload-media').addEventListener('click', function () {
@@ -266,21 +435,89 @@
 				});
 
 				input.addEventListener('change', async function () {
-					if (!input.files.length) {
+					var files = Array.prototype.slice.call(input.files || []);
+					if (!files.length) {
 						return;
 					}
-					UI.toast('در حال آپلود…');
-					try {
-						await API.upload('/media', input.files[0], { title: input.files[0].name });
-						UI.toast('آپلود شد', 'ok');
+					var done = 0;
+					var failed = 0;
+					for (var i = 0; i < files.length; i++) {
+						UI.toast('در حال آپلود ' + UI.num(i + 1) + ' از ' + UI.num(files.length) + '…');
+						try {
+							await API.upload('/media', files[i], { title: files[i].name });
+							done++;
+						} catch (error) {
+							failed++;
+						}
+					}
+					UI.toast(UI.num(done) + ' فایل آپلود شد' + (failed ? ' و ' + UI.num(failed) + ' ناموفق بود.' : '.'), failed ? 'err' : 'ok');
+					if (done) {
 						App.go('media', true);
-					} catch (error) {
-						UI.toast(error.message, 'err');
 					}
 				});
 
+				var checkAll = root.querySelector('#media-check-all');
+				var bulkDelete = root.querySelector('#media-bulk-delete');
+
+				function selectedMediaIds() {
+					var ids = [];
+					root.querySelectorAll('[data-media-check]').forEach(function (box) {
+						if (box.checked) {
+							ids.push(Number(box.getAttribute('data-media-check')));
+						}
+					});
+					return ids;
+				}
+
+				function refreshMediaBulk() {
+					var ids = selectedMediaIds();
+					if (bulkDelete) {
+						bulkDelete.style.display = ids.length ? '' : 'none';
+						bulkDelete.textContent = 'حذف ' + UI.num(ids.length) + ' فایل';
+					}
+				}
+
+				if (checkAll) {
+					checkAll.addEventListener('change', function () {
+						root.querySelectorAll('[data-media-check]').forEach(function (box) {
+							box.checked = checkAll.checked;
+						});
+						refreshMediaBulk();
+					});
+				}
+
+				root.querySelectorAll('[data-media-check]').forEach(function (box) {
+					box.addEventListener('click', function (event) {
+						event.stopPropagation();
+					});
+					box.addEventListener('change', refreshMediaBulk);
+				});
+
+				if (bulkDelete) {
+					bulkDelete.addEventListener('click', function () {
+						var ids = selectedMediaIds();
+						if (!ids.length) {
+							return;
+						}
+						UI.confirm('این ' + UI.num(ids.length) + ' فایل برای همیشه حذف شوند؟', async function () {
+							bulkDelete.disabled = true;
+							try {
+								var result = await API.post('/media/bulk', { ids: ids });
+								UI.toast(result.message || 'حذف شد', result.failed ? 'err' : 'ok');
+								App.go('media', true);
+							} catch (error) {
+								UI.toast(error.message, 'err');
+								bulkDelete.disabled = false;
+							}
+						}, 'حذف فایل‌ها');
+					});
+				}
+
 				root.querySelectorAll('[data-media]').forEach(function (node) {
-					node.addEventListener('click', function () {
+					node.addEventListener('click', function (event) {
+						if (event.target.closest('[data-media-check]')) {
+							return;
+						}
 						var id = Number(node.getAttribute('data-media'));
 						var media = items.filter(function (row) {
 							return row.id === id;
@@ -303,8 +540,51 @@
 								'<button class="btn btn-sm" id="copy-url" style="flex:1">کپی لینک</button>' +
 								'<button class="btn btn-sm" id="open-file" style="flex:1">باز کردن</button>' +
 								'</div>' +
+								'<button class="btn btn-sm btn-block" id="edit-meta" style="margin-top:8px">ویرایش عنوان، متن جایگزین و توضیح</button>' +
 								'<button class="btn btn-sm btn-danger btn-block" id="del-file" style="margin-top:8px">حذف فایل</button>',
 							onMount: function (sheet, close) {
+								var metaBtn = sheet.querySelector('#edit-meta');
+
+								if (metaBtn) {
+									metaBtn.addEventListener('click', async function () {
+										close();
+										try {
+											var info = await API.get('/media/' + media.id);
+											UI.sheet({
+												title: 'ویرایش مشخصات فایل',
+												html:
+													'<div class="field"><label>عنوان</label><input class="input" id="m-title" value="' + UI.esc(info.title || '') + '" /></div>' +
+													'<div class="field"><label>متن جایگزین (alt)</label><input class="input" id="m-alt" value="' + UI.esc(info.alt || '') + '" /></div>' +
+													'<div class="field"><label>زیرنویس</label><textarea class="textarea" id="m-caption" style="min-height:70px">' + UI.esc(info.caption || '') + '</textarea></div>' +
+													'<div class="field"><label>توضیح</label><textarea class="textarea" id="m-desc" style="min-height:90px">' + UI.esc(info.description || '') + '</textarea></div>' +
+													'<button class="btn btn-primary btn-block" id="m-save">ذخیره</button>',
+												onMount: function (mSheet, mClose) {
+													mSheet.querySelector('#m-save').addEventListener('click', async function () {
+														var save = mSheet.querySelector('#m-save');
+														save.disabled = true;
+														try {
+															await API.post('/media/' + media.id + '/update', {
+																title: mSheet.querySelector('#m-title').value.trim(),
+																alt: mSheet.querySelector('#m-alt').value.trim(),
+																caption: mSheet.querySelector('#m-caption').value,
+																description: mSheet.querySelector('#m-desc').value
+															});
+															UI.toast('مشخصات ذخیره شد', 'ok');
+															mClose();
+															App.go('media', true);
+														} catch (error) {
+															UI.toast(error.message, 'err');
+															save.disabled = false;
+														}
+													});
+												}
+											});
+										} catch (error) {
+											UI.toast(error.message, 'err');
+										}
+									});
+								}
+
 								var editBtn = sheet.querySelector('#edit-file');
 
 								if (editBtn) {
@@ -375,7 +655,21 @@
 		var html =
 			'<div class="seg">' + filters.map(function (item) {
 				return '<button data-cstatus="' + item.slug + '" class="' + (commentState.status === item.slug ? 'active' : '') + '">' + item.label + '</button>';
-			}).join('') + '</div>';
+			}).join('') + '</div>' +
+			'<div class="row" style="gap:8px;margin-bottom:8px">' +
+			'<label class="row tiny" style="gap:6px;flex:1"><input type="checkbox" id="comment-check-all" /> انتخاب همه</label>' +
+			'<button class="btn btn-sm btn-danger" id="comment-bulk-delete" style="display:none"></button>' +
+			'</div>' +
+			'<div class="card" id="comment-bulk" style="display:none">' +
+			'<div class="small" id="comment-bulk-count" style="margin-bottom:8px"></div>' +
+			'<div class="row" style="gap:6px;flex-wrap:wrap">' +
+			'<button class="btn btn-sm" data-cbulk="approve">تأیید</button>' +
+			'<button class="btn btn-sm" data-cbulk="unapprove">در انتظار</button>' +
+			'<button class="btn btn-sm" data-cbulk="spam">اسپم</button>' +
+			'<button class="btn btn-sm" data-cbulk="trash">زباله‌دان</button>' +
+			'<button class="btn btn-sm btn-danger" data-cbulk="delete">حذف قطعی</button>' +
+			'</div>' +
+			'</div>';
 
 		if (!data.items.length) {
 			html += UI.empty('💬', 'دیدگاهی در این بخش نیست.');
@@ -386,12 +680,14 @@
 				if (comment.status !== 'approved') {
 					actions += '<button class="btn btn-sm" data-approve="' + comment.id + '">تأیید</button>';
 				}
+				actions += '<button class="btn btn-sm" data-edit-comment="' + comment.id + '">ویرایش</button>';
 				actions += '<button class="btn btn-sm" data-reply="' + comment.id + '">پاسخ</button>';
 				actions += '<button class="btn btn-sm btn-danger" data-spam="' + comment.id + '">اسپم</button>';
 				actions += '<button class="btn btn-sm" data-trash="' + comment.id + '">حذف</button>';
 
 				return '<div class="card">' +
 					'<div class="row" style="gap:10px;align-items:flex-start">' +
+					'<input type="checkbox" data-comment-check="' + comment.id + '" aria-label="انتخاب" style="margin-top:4px" />' +
 					'<img class="avatar" src="' + UI.esc(comment.avatar) + '" alt="" />' +
 					'<div style="flex:1;min-width:0">' +
 					'<div class="row-between"><strong class="small">' + UI.esc(comment.author) + '</strong>' + UI.statusPill(comment.status === 'approved' ? 'approved' : (comment.status === 'pending' ? 'pending_comment' : comment.status)) + '</div>' +
@@ -427,6 +723,148 @@
 							UI.toast(error.message, 'err');
 						});
 				}
+
+				var commentBulk = root.querySelector('#comment-bulk');
+				var commentBulkDelete = root.querySelector('#comment-bulk-delete');
+				var commentCheckAll = root.querySelector('#comment-check-all');
+
+				function selectedCommentIds() {
+					var ids = [];
+					root.querySelectorAll('[data-comment-check]').forEach(function (box) {
+						if (box.checked) {
+							ids.push(Number(box.getAttribute('data-comment-check')));
+						}
+					});
+					return ids;
+				}
+
+				function refreshCommentBulk() {
+					var ids = selectedCommentIds();
+					if (commentBulk) {
+						commentBulk.style.display = ids.length ? '' : 'none';
+						var count = commentBulk.querySelector('#comment-bulk-count');
+						if (count) {
+							count.textContent = UI.num(ids.length) + ' دیدگاه انتخاب شد';
+						}
+					}
+					if (commentBulkDelete) {
+						commentBulkDelete.style.display = ids.length ? '' : 'none';
+						commentBulkDelete.textContent = 'حذف ' + UI.num(ids.length) + ' دیدگاه';
+					}
+				}
+
+				if (commentCheckAll) {
+					commentCheckAll.addEventListener('change', function () {
+						root.querySelectorAll('[data-comment-check]').forEach(function (box) {
+							box.checked = commentCheckAll.checked;
+						});
+						refreshCommentBulk();
+					});
+				}
+
+				root.querySelectorAll('[data-comment-check]').forEach(function (box) {
+					box.addEventListener('change', refreshCommentBulk);
+				});
+
+				if (commentBulk) {
+					commentBulk.querySelectorAll('[data-cbulk]').forEach(function (button) {
+						button.addEventListener('click', function () {
+							var action = button.getAttribute('data-cbulk');
+							var ids = selectedCommentIds();
+							if (!ids.length) {
+								return;
+							}
+							UI.confirm(action === 'delete'
+								? 'این ' + UI.num(ids.length) + ' دیدگاه برای همیشه حذف شوند؟'
+								: 'عملیات دسته‌ای روی ' + UI.num(ids.length) + ' دیدگاه انجام شود؟', async function () {
+								button.disabled = true;
+								try {
+									var result = await API.post('/comments/bulk', { action: action, ids: ids });
+									UI.toast(result.message || 'انجام شد', result.failed ? 'err' : 'ok');
+									App.session = null;
+									App.go('comments', true);
+								} catch (error) {
+									UI.toast(error.message, 'err');
+									button.disabled = false;
+								}
+							}, 'تأیید');
+						});
+					});
+				}
+
+				if (commentBulkDelete) {
+					commentBulkDelete.addEventListener('click', function () {
+						var ids = selectedCommentIds();
+						if (!ids.length) {
+							return;
+						}
+						UI.confirm('این ' + UI.num(ids.length) + ' دیدگاه برای همیشه حذف شوند؟', async function () {
+							commentBulkDelete.disabled = true;
+							try {
+								var result = await API.post('/comments/bulk', { action: 'delete', ids: ids });
+								UI.toast(result.message || 'حذف شد', result.failed ? 'err' : 'ok');
+								App.session = null;
+								App.go('comments', true);
+							} catch (error) {
+								UI.toast(error.message, 'err');
+								commentBulkDelete.disabled = false;
+							}
+						}, 'حذف دیدگاه‌ها');
+					});
+				}
+
+				root.querySelectorAll('[data-edit-comment]').forEach(function (button) {
+					button.addEventListener('click', function () {
+						var id = Number(button.getAttribute('data-edit-comment'));
+						var comment = data.items.filter(function (row) { return row.id === id; })[0];
+						if (!comment) {
+							return;
+						}
+
+						var statusValue = comment.status === 'approved' ? 'approve' : (comment.status === 'pending' ? 'hold' : comment.status);
+
+						UI.sheet({
+							title: 'ویرایش دیدگاه',
+							html:
+								'<div class="field"><label>نام نویسنده</label><input class="input" id="ce-author" value="' + UI.esc(comment.author || '') + '" /></div>' +
+								'<div class="field"><label>ایمیل</label><input class="input" id="ce-email" dir="ltr" value="' + UI.esc(comment.email || '') + '" /></div>' +
+								'<div class="field"><label>متن دیدگاه</label><textarea class="textarea" id="ce-content" style="min-height:140px">' + UI.esc(comment.content || '') + '</textarea></div>' +
+								'<div class="field"><label>وضعیت</label><select class="input" id="ce-status">' +
+								'<option value="approve"' + (statusValue === 'approve' ? ' selected' : '') + '>تأییدشده</option>' +
+								'<option value="hold"' + (statusValue === 'hold' ? ' selected' : '') + '>در انتظار</option>' +
+								'<option value="spam"' + (statusValue === 'spam' ? ' selected' : '') + '>اسپم</option>' +
+								'<option value="trash"' + (statusValue === 'trash' ? ' selected' : '') + '>زباله‌دان</option>' +
+								'</select></div>' +
+								'<button class="btn btn-primary btn-block" id="ce-save">ذخیره</button>',
+							onMount: function (sheet, close) {
+								sheet.querySelector('#ce-save').addEventListener('click', async function () {
+									var content = sheet.querySelector('#ce-content').value.trim();
+									if (!content) {
+										UI.toast('متن دیدگاه خالی است', 'err');
+										return;
+									}
+									var save = sheet.querySelector('#ce-save');
+									save.disabled = true;
+									try {
+										await API.post('/comments/' + id + '/edit', {
+											author: sheet.querySelector('#ce-author').value.trim(),
+											email: sheet.querySelector('#ce-email').value.trim(),
+											content: content,
+											status: sheet.querySelector('#ce-status').value
+										});
+										UI.toast('دیدگاه ویرایش شد', 'ok');
+										close();
+										App.session = null;
+										App.go('comments', true);
+									} catch (error) {
+										UI.toast(error.message, 'err');
+										save.disabled = false;
+									}
+								});
+							}
+						});
+					});
+				});
 
 				root.querySelectorAll('[data-approve]').forEach(function (button) {
 					button.addEventListener('click', function () {
@@ -531,6 +969,7 @@
 						'<span>' + UI.esc(term.name) + '</span>' +
 						'<span class="row" style="gap:8px">' +
 						'<span class="pill">' + UI.num(term.count) + '</span>' +
+						'<button class="link" data-edit-term="' + term.id + '" data-name="' + UI.esc(term.name) + '" data-slug="' + UI.esc(term.slug || '') + '" data-tax="' + UI.esc(tax.slug) + '">ویرایش</button>' +
 						'<button class="link" data-del-term="' + term.id + '" data-tax="' + UI.esc(tax.slug) + '">حذف</button>' +
 						'</span></div>';
 				}).join('') + '</div>' +
@@ -573,6 +1012,46 @@
 							UI.toast(error.message, 'err');
 							button.disabled = false;
 						}
+					});
+				});
+
+				root.querySelectorAll('[data-edit-term]').forEach(function (button) {
+					button.addEventListener('click', function () {
+						var id = button.getAttribute('data-edit-term');
+
+						UI.sheet({
+							title: 'ویرایش ترم',
+							html:
+								'<div class="field"><label>نام</label><input class="input" id="te-name" value="' + UI.esc(button.getAttribute('data-name')) + '" /></div>' +
+								'<div class="field"><label>نامک (slug)</label><input class="input" id="te-slug" dir="ltr" value="' + UI.esc(button.getAttribute('data-slug')) + '" /></div>' +
+								'<div class="field"><label>توضیح</label><textarea class="textarea" id="te-desc" style="min-height:70px"></textarea></div>' +
+								'<button class="btn btn-primary btn-block" id="te-save">ذخیره</button>',
+							onMount: function (sheet, close) {
+								sheet.querySelector('#te-save').addEventListener('click', async function () {
+									var name = sheet.querySelector('#te-name').value.trim();
+									if (!name) {
+										UI.toast('نام را بنویسید', 'err');
+										return;
+									}
+									var payload = { name: name, slug: sheet.querySelector('#te-slug').value.trim() };
+									var desc = sheet.querySelector('#te-desc').value;
+									if (desc.trim()) {
+										payload.description = desc;
+									}
+									var save = sheet.querySelector('#te-save');
+									save.disabled = true;
+									try {
+										await API.put('/terms/' + id, payload);
+										UI.toast('ترم ویرایش شد', 'ok');
+										close();
+										App.go('terms', true);
+									} catch (error) {
+										UI.toast(error.message, 'err');
+										save.disabled = false;
+									}
+								});
+							}
+						});
 					});
 				});
 

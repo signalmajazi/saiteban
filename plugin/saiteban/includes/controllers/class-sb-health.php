@@ -672,6 +672,9 @@ class SB_Health {
 		return rest_ensure_response(
 			array(
 				'url'     => $url,
+				'file'    => $file,
+				'exp'     => $exp,
+				'sig'     => $sig,
 				'expires' => $exp,
 			)
 		);

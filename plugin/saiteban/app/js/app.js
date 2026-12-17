@@ -715,7 +715,14 @@
 
 			(notice ? '<div class="notice warn">' + UI.esc(notice) + '</div>' : '') +
 
-			'<div class="card">' +
+			'<div class="card" id="connect-card">' +
+			'<div class="seg seg-block" id="conn-tabs">' +
+			'<button data-conn-tab="code" class="active">کد اتصال</button>' +
+			'<button data-conn-tab="password">رمز وردپرس</button>' +
+			'<button data-conn-tab="apppass">رمز برنامه</button>' +
+			'</div>' +
+
+			'<div data-conn-pane="code">' +
 			'<div class="field">' +
 			'<label>آدرس اتصال</label>' +
 			'<input class="input" id="pair-site" inputmode="url" autocomplete="off" dir="ltr" placeholder="https://example.com/saiteban/#/pair?c=ABC12345" value="' + UI.esc(prefill) + '" />' +
@@ -727,10 +734,33 @@
 			'<input class="input code-input" id="pair-code" inputmode="text" autocomplete="off" maxlength="8" placeholder="ABCD2345" value="' + UI.esc(presetCode) + '" />' +
 			'<em class="hint">اگر آدرس اتصال را چسبانده باشید، این کادر خودش پر می‌شود.</em>' +
 			'</div>' +
+			'</div>' +
+
+			'<div data-conn-pane="cred" class="hidden">' +
+			'<div class="field">' +
+			'<label>آدرس سایت</label>' +
+			'<input class="input" id="cred-site" inputmode="url" autocomplete="off" dir="ltr" placeholder="https://example.com" value="' + UI.esc(prefill && prefill.indexOf('#') === -1 ? prefill : '') + '" />' +
+			'</div>' +
+			'<div class="field">' +
+			'<label>نام کاربری وردپرس</label>' +
+			'<input class="input" id="cred-user" dir="ltr" autocomplete="username" placeholder="admin" />' +
+			'</div>' +
+			'<div class="field">' +
+			'<label id="cred-pass-label">رمز عبور وردپرس</label>' +
+			'<div class="row" style="gap:6px">' +
+			'<input class="input" id="cred-pass" type="password" dir="ltr" autocomplete="current-password" style="flex:1" />' +
+			'<button class="btn btn-sm" type="button" id="cred-pass-toggle" aria-label="نمایش رمز">نمایش</button>' +
+			'</div>' +
+			'<em class="hint" id="cred-hint"></em>' +
+			'</div>' +
+			'</div>' +
 
 			'<button class="btn btn-primary btn-block" id="pair-submit">اتصال به سایت</button>' +
-			'<button class="btn btn-block" id="pair-scan" style="margin-top:8px">📷 اسکن QR</button>' +
-			'<button class="btn btn-block btn-ghost" id="pair-diag" style="margin-top:8px">🩺 بررسی مشکل اتصال</button>' +
+			'<div class="row" style="gap:8px;margin-top:8px">' +
+			'<button class="btn" id="pair-test" style="flex:1">' + Icons.svg('pulse', 15) + ' آزمون اتصال</button>' +
+			'<button class="btn" id="pair-scan" style="flex:1">' + Icons.svg('search', 15) + ' اسکن QR</button>' +
+			'</div>' +
+			'<button class="btn btn-block btn-ghost" id="pair-diag" style="margin-top:8px">' + Icons.svg('shield', 15) + ' بررسی مشکل اتصال</button>' +
 			'<div id="pair-error" class="notice warn hidden" style="margin-top:12px"></div>' +
 			'<div id="pair-progress" class="tiny muted hidden" style="margin-top:10px;text-align:center"></div>' +
 			'</div>' +
@@ -738,12 +768,18 @@
 			(sites.length ? '<div class="card">' +
 				'<div class="card-title">سایت‌های قبلی</div>' +
 				'<div class="stack">' + sites.map(function (site) {
-					return '<button class="btn btn-block" data-old="' + UI.esc(site.id) + '" style="justify-content:flex-start;text-align:right">' +
-						'<span style="font-size:16px">🌐</span>' +
-						'<span style="flex:1;min-width:0;margin-inline-start:8px">' +
-						'<strong style="display:block">' + UI.esc(site.name) + '</strong>' +
+					var active = Store.active() && Store.active().id === site.id;
+					return '<div class="site-row" data-old-card="' + UI.esc(site.id) + '">' +
+						'<button class="site-row-main" data-old="' + UI.esc(site.id) + '">' +
+						'<span class="menu-ico">' + Icons.svg('globe', 18) + '</span>' +
+						'<span style="flex:1;min-width:0;margin-inline-start:8px;text-align:right">' +
+						'<strong style="display:block">' + UI.esc(site.name) + (active ? ' <span class="pill ok">فعال</span>' : '') + '</strong>' +
 						'<span class="tiny muted" dir="ltr" style="display:block;overflow:hidden;text-overflow:ellipsis">' + UI.esc(site.base) + '</span>' +
-						'</span></button>';
+						'</span>' +
+						'</button>' +
+						'<button class="btn btn-sm" data-rename-site="' + UI.esc(site.id) + '" aria-label="تغییر نام سایت">' + Icons.svg('pen', 14) + '</button>' +
+						'<button class="btn btn-sm btn-danger" data-delete-site="' + UI.esc(site.id) + '" aria-label="حذف سایت">' + Icons.svg('trash', 14) + '</button>' +
+						'</div>';
 				}).join('') + '</div></div>' : '') +
 
 			'<div class="card">' +
@@ -766,6 +802,82 @@
 		var button = app.querySelector('#pair-submit');
 		var errorBox = app.querySelector('#pair-error');
 		var progress = app.querySelector('#pair-progress');
+
+		var credSite = app.querySelector('#cred-site');
+		var credUser = app.querySelector('#cred-user');
+		var credPass = app.querySelector('#cred-pass');
+		var credHint = app.querySelector('#cred-hint');
+		var credPassLabel = app.querySelector('#cred-pass-label');
+		var codePane = app.querySelector('[data-conn-pane="code"]');
+		var credPane = app.querySelector('[data-conn-pane="cred"]');
+		var connectMode = 'code';
+
+		var HINTS = {
+			password: {
+				label: 'رمز عبور وردپرس',
+				hint: 'رمز فقط برای همین اتصال به سایت شما فرستاده می‌شود و ذخیره نمی‌شود؛ این گوشی یک کلید اختصاصی می‌گیرد.',
+				button: 'ورود با رمز وردپرس'
+			},
+			apppass: {
+				label: 'رمز برنامه (Application Password)',
+				hint: 'در پیشخوان وردپرس: کاربران → پروفایل خودتان → پایین صفحه «رمزهای برنامه» → نام دلخواه و «افزودن رمز برنامه». رمز ۱۶ حرفی ساخته‌شده را همین‌جا وارد کنید. اگر این بخش را نمی‌بینید، سایت باید HTTPS باشد.',
+				button: 'ورود با رمز برنامه'
+			}
+		};
+
+		function setConnectMode(next) {
+			connectMode = next === 'password' || next === 'apppass' ? next : 'code';
+
+			app.querySelectorAll('[data-conn-tab]').forEach(function (tab) {
+				tab.classList.toggle('active', tab.getAttribute('data-conn-tab') === connectMode);
+			});
+
+			var isCred = connectMode !== 'code';
+
+			codePane.classList.toggle('hidden', isCred);
+			credPane.classList.toggle('hidden', !isCred);
+
+			var scan = app.querySelector('#pair-scan');
+			if (scan) {
+				scan.classList.toggle('hidden', isCred);
+			}
+
+			newCredPassToggle();
+
+			if (isCred) {
+				var info = HINTS[connectMode];
+				credPassLabel.textContent = info.label;
+				credHint.textContent = info.hint;
+				credPass.setAttribute('autocomplete', connectMode === 'apppass' ? 'off' : 'current-password');
+				button.textContent = info.button;
+			} else {
+				button.textContent = 'اتصال به سایت';
+			}
+
+			errorBox.classList.add('hidden');
+		}
+
+		app.querySelectorAll('[data-conn-tab]').forEach(function (tab) {
+			tab.addEventListener('click', function () {
+				setConnectMode(tab.getAttribute('data-conn-tab'));
+			});
+		});
+
+		function newCredPassToggle() {
+			var toggle = app.querySelector('#cred-pass-toggle');
+			if (!toggle) {
+				return;
+			}
+			toggle.textContent = credPass.type === 'password' ? 'نمایش' : 'پنهان';
+		}
+
+		var passToggle = app.querySelector('#cred-pass-toggle');
+		if (passToggle) {
+			passToggle.addEventListener('click', function () {
+				credPass.type = credPass.type === 'password' ? 'text' : 'password';
+				newCredPassToggle();
+			});
+		}
 
 		function showError(message) {
 			errorBox.textContent = message;
@@ -807,9 +919,13 @@
 
 		siteInput.addEventListener('blur', absorbConnectLink);
 
+		function buttonLabel() {
+			return connectMode === 'code' ? 'اتصال به سایت' : HINTS[connectMode].button;
+		}
+
 		function busy(state, label) {
 			button.disabled = state;
-			button.innerHTML = state ? '<span class="spin"></span> ' + UI.esc(label || 'در حال اتصال…') : 'اتصال به سایت';
+			button.innerHTML = state ? '<span class="spin"></span> ' + UI.esc(label || 'در حال اتصال…') : UI.esc(buttonLabel());
 		}
 
 		async function submit() {
@@ -820,7 +936,34 @@
 			busy(true);
 
 			try {
-				var result = await connectSite(siteInput.value, codeInput.value);
+				var result;
+
+				if (connectMode === 'code') {
+					result = await connectSite(siteInput.value, codeInput.value);
+				} else {
+					var base = normalizeUrlInput(credSite.value);
+					var login = credUser.value.trim();
+					var pass = credPass.value;
+
+					if (!base) {
+						throw new Error('آدرس سایت را وارد کنید.');
+					}
+					if (!login) {
+						throw new Error('نام کاربری وردپرس را وارد کنید.');
+					}
+					if (!pass) {
+						throw new Error(connectMode === 'apppass' ? 'رمز برنامه را وارد کنید.' : 'رمز عبور را وارد کنید.');
+					}
+
+					progress.textContent = 'در حال بررسی سایت و ورود…';
+
+					result = connectMode === 'apppass'
+						? await API.loginAppPassword(base, login, pass)
+						: await API.loginPassword(base, login, pass);
+
+					// رمز در حافظه صفحه نمی‌ماند.
+					credPass.value = '';
+				}
 
 				progress.textContent = '';
 				progress.classList.add('hidden');
@@ -856,8 +999,57 @@
 			}
 		});
 
+		[credSite, credUser, credPass].forEach(function (field) {
+			field.addEventListener('keydown', function (event) {
+				if (event.key === 'Enter') {
+					submit();
+				}
+			});
+		});
+
+		function connectTarget() {
+			return connectMode === 'code' ? normalizeUrlInput(siteInput.value) : normalizeUrlInput(credSite.value);
+		}
+
+		app.querySelector('#pair-test').addEventListener('click', async function () {
+			var target = connectTarget();
+			errorBox.classList.add('hidden');
+
+			if (!target) {
+				showError('آدرس سایت را وارد کنید.');
+				return;
+			}
+
+			progress.classList.remove('hidden');
+			progress.textContent = 'در حال آزمون اتصال…';
+
+			var probe = await API.probe(target);
+
+			progress.classList.add('hidden');
+
+			if (!probe.ok) {
+				showError(probe.message);
+				return;
+			}
+
+			var info = probe.info || {};
+
+			UI.sheet({
+				title: 'آزمون اتصال موفق بود',
+				html:
+					'<div class="stack">' +
+					'<div class="row-between small"><span class="muted">سایت</span><span>' + UI.esc(info.site || '') + '</span></div>' +
+					'<div class="row-between small"><span class="muted">افزونه سایت‌بان</span><span>نسخه ' + UI.esc(info.version || '') + '</span></div>' +
+					'<div class="row-between small"><span class="muted">مسیر پاسخ‌دهنده</span><span dir="ltr">' + UI.esc(probe.router) + '</span></div>' +
+					'<div class="row-between small"><span class="muted">HTTPS</span><span>' + (info.https ? 'فعال' : 'غیرفعال — اپ اندروید به HTTPS نیاز دارد') + '</span></div>' +
+					'<div class="row-between small"><span class="muted">رمز برنامه وردپرس</span><span>' + (info.app_pass ? 'روی این سایت فعال است' : 'فعال نیست') + '</span></div>' +
+					'</div>' +
+					'<p class="tiny muted" style="margin-top:10px">حالا می‌توانید وارد شوید.</p>'
+			});
+		});
+
 		app.querySelector('#pair-diag').addEventListener('click', async function () {
-			var target = normalizeUrlInput(siteInput.value);
+			var target = connectTarget();
 			errorBox.classList.add('hidden');
 			progress.classList.remove('hidden');
 			progress.textContent = 'در حال بررسی…';
@@ -914,6 +1106,90 @@
 				} else {
 					enterApp();
 				}
+			});
+		});
+
+		// تغییر نام نمایشی سایت (فقط در همین گوشی).
+		app.querySelectorAll('[data-rename-site]').forEach(function (node) {
+			node.addEventListener('click', function () {
+				var id = node.getAttribute('data-rename-site');
+				var site = Store.site(id);
+
+				if (!site) {
+					return;
+				}
+
+				UI.sheet({
+					title: 'تغییر نام سایت',
+					html:
+						'<div class="field"><label>نام نمایشی</label>' +
+						'<input class="input" id="rename-value" value="' + UI.esc(site.name || '') + '" /></div>' +
+						'<p class="tiny muted" style="margin-bottom:10px">فقط نامی که در این برنامه دیده می‌شود عوض می‌شود؛ نام واقعی سایت تغییر نمی‌کند.</p>' +
+						'<button class="btn btn-primary btn-block" id="rename-save">ذخیره</button>',
+					onMount: function (sheet, close) {
+						sheet.querySelector('#rename-save').addEventListener('click', function () {
+							var value = sheet.querySelector('#rename-value').value.trim();
+
+							if (!value) {
+								UI.toast('نام را بنویسید', 'err');
+								return;
+							}
+
+							Store.updateSite(id, { name: value, customName: true });
+
+							if (API.site && API.site.id === id) {
+								API.site.name = value;
+							}
+
+							close();
+							UI.toast('نام ذخیره شد', 'ok');
+							renderConnect();
+						});
+					}
+				});
+			});
+		});
+
+		// حذف سایت از این گوشی (و ابطال دستگاه روی خود سایت، اگر در دسترس بود).
+		app.querySelectorAll('[data-delete-site]').forEach(function (node) {
+			node.addEventListener('click', function () {
+				var id = node.getAttribute('data-delete-site');
+				var site = Store.site(id);
+
+				if (!site) {
+					return;
+				}
+
+				UI.confirm('سایت «' + (site.name || site.base) + '» از این برنامه حذف شود؟ برای اتصال دوباره به کد تازه یا رمز نیاز دارید.', async function () {
+					var current = API.site;
+					var currentRouter = API.router;
+
+					// یک بار دستگاه را روی خود سایت باطل می‌کنیم تا کلید قدیمی بی‌اثر شود.
+					API.site = site;
+					API.router = site.router || 'pretty';
+
+					try {
+						await API.post('/logout', {});
+					} catch (error) {
+						/* اگر سایت در دسترس نبود، فقط از گوشی حذف می‌شود. */
+					}
+
+					API.site = current;
+					API.router = currentRouter;
+
+					Store.removeSite(id);
+					App.session = null;
+
+					if (current && current.id !== id) {
+						API.useSite(current.id);
+					} else {
+						API.site = Store.active();
+						API.router = API.site ? API.site.router : 'pretty';
+					}
+
+					UI.toast('سایت حذف شد', 'ok');
+					renderConnect();
+				}, 'حذف سایت');
 			});
 		});
 
