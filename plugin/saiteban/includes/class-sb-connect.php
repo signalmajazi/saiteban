@@ -314,6 +314,7 @@ class SB_Connect {
 
 		wp_set_current_user( (int) $user->ID );
 		wp_set_auth_cookie( (int) $user->ID, true, is_ssl() );
+		SB_Security::set_app_marker( (int) $user->ID, true );
 
 		SB_Activity::log( 'admin_login', 'device', 0, 'ورود به پیشخوان از اپ سایت‌بان', (int) $user->ID );
 

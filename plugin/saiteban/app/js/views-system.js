@@ -12,7 +12,12 @@
 		var links = [];
 
 		if (modules.woo) {
-			links.push({ path: 'products', icon: 'box', title: 'محصولات', sub: 'قیمت و موجودی' });
+			links.push({ path: 'products', icon: 'box', title: 'محصولات', sub: 'ساخت و ویرایش کامل، قیمت، موجودی' });
+			links.push({ path: 'coupons', icon: 'tag', title: 'کوپن‌های تخفیف', sub: 'ساخت، محدودیت و انقضا' });
+			links.push({ path: 'customers', icon: 'users', title: 'مشتریان فروشگاه', sub: 'سفارش‌ها و مجموع خرید' });
+			links.push({ path: 'reviews', icon: 'comment', title: 'دیدگاه‌های محصول', sub: 'تأیید، پاسخ و حذف' });
+			links.push({ path: 'woo-reports', icon: 'chart', title: 'گزارش فروش', sub: 'نمودار روزانه و پرفروش‌ها' });
+			links.push({ path: 'woo-settings', icon: 'gear', title: 'تنظیمات فروشگاه', sub: 'واحد پول، ارسال، مالیات' });
 		}
 		if (modules.media) {
 			links.push({ path: 'media', icon: 'image', title: 'رسانه', sub: 'آپلود و مدیریت فایل' });
@@ -1027,6 +1032,17 @@
 			'</div>' +
 			'</div>' +
 
+			(canAdmin ? '<div class="card" id="lock-admin-card">' +
+				'<div class="card-title">' + Icons.svg('lock', 17) + ' قفل ورود پیشخوان وردپرس</div>' +
+				'<label class="row-between small" style="padding:6px 0">' +
+				'<span>ورود به پیشخوان فقط از داخل اپ</span>' +
+				'<input type="checkbox" id="lock-admin-login"' + (config.lock_admin_login ? ' checked' : '') + (config.lock_admin_login_bypass ? ' disabled' : '') + ' />' +
+				'</label>' +
+				'<p class="tiny muted" style="line-height:1.9">وقتی روشن باشد، صفحهٔ ورود وردپرس (wp-login.php)، بازیابی رمز و ثبت‌نام از هر مرورگر و هر لینکی بسته می‌شود و نشست‌های مرورگری که از اپ نیامده‌اند هم قطع می‌شوند. ورود از دکمهٔ «ورود به پیشخوان» داخل اپ همچنان کار می‌کند.</p>' +
+				(config.lock_admin_login_bypass ? '<div class="notice warn">در فایل wp-config.php ثابت SAITEBAN_ALLOW_ADMIN_LOGIN فعال است؛ تا وقتی آن ثابت را بردارید این قفل اعمال نمی‌شود.</div>' : '') +
+				'<div class="tiny muted" style="margin-top:6px">باز کردن اضطراری بدون اپ: در wp-config.php این خط را اضافه کنید:<br><code dir="ltr">define( \'SAITEBAN_ALLOW_ADMIN_LOGIN\', true );</code></div>' +
+				'</div>' : '') +
+
 			(canAdmin ? '<div class="card">' +
 				'<div class="card-title">' + Icons.svg('shield', 17) + ' دسترسی و دستگاه‌ها</div>' +
 				'<div class="field"><label>سقف دستگاه‌های مجاز</label>' +
@@ -1092,6 +1108,22 @@
 				if (canAdmin) {
 					loadDevices(root);
 
+					var lockAdmin = root.querySelector('#lock-admin-login');
+
+					if (lockAdmin) {
+						lockAdmin.addEventListener('change', function () {
+							if (!lockAdmin.checked) {
+								return;
+							}
+
+							lockAdmin.checked = false;
+							UI.confirm('با روشن‌کردن این قفل، ورود به پیشخوان وردپرس از مرورگر و همهٔ لینک‌ها بسته می‌شود و فقط از داخل اپ می‌توانید وارد شوید. مطمئنید؟', function () {
+								lockAdmin.checked = true;
+								UI.toast('برای اعمال، تنظیمات را ذخیره کنید', 'ok');
+							}, 'روشن کن');
+						});
+					}
+
 					root.querySelector('#save-config').addEventListener('click', async function (event) {
 						var button = event.currentTarget;
 						var modules = {};
@@ -1113,8 +1145,11 @@
 						try {
 							var demoEl = root.querySelector('#license-demo');
 
+							var lockEl = root.querySelector('#lock-admin-login');
+
 							await API.put('/config', {
 								modules: modules,
+								lock_admin_login: lockEl ? lockEl.checked : undefined,
 								max_devices: root.querySelector('#max-devices') ? Number(root.querySelector('#max-devices').value) || 3 : undefined,
 								purchase_url: root.querySelector('#purchase-url') ? root.querySelector('#purchase-url').value.trim() : undefined,
 								license_demo: demoEl ? demoEl.checked : undefined,

@@ -35,6 +35,8 @@ class SB_Config {
 			),
 			'quiet_hours'  => $settings['quiet_hours'],
 			'login_guard'  => $settings['login_guard'],
+			'lock_admin_login' => (bool) $settings['lock_admin_login'],
+			'lock_admin_login_bypass' => (bool) ( defined( 'SAITEBAN_ALLOW_ADMIN_LOGIN' ) && SAITEBAN_ALLOW_ADMIN_LOGIN ),
 			'backup_before_update' => (bool) $settings['backup_before_update'],
 			'activity_days' => (int) $settings['activity_days'],
 			'max_upload_mb' => (int) $settings['max_upload_mb'],
@@ -132,6 +134,17 @@ class SB_Config {
 				}
 			}
 			$update['allowed_roles'] = $clean ? $clean : array( 'administrator' );
+		}
+
+		if ( $request->has_param( 'lock_admin_login' ) ) {
+			$locked = filter_var( $request->get_param( 'lock_admin_login' ), FILTER_VALIDATE_BOOLEAN ) ? 1 : 0;
+			$update['lock_admin_login'] = $locked;
+
+			if ( $locked ) {
+				SB_Activity::log( 'admin_lock_on', 'security', 0, 'قفل ورود پیشخوان از مرورگر روشن شد' );
+			} else {
+				SB_Activity::log( 'admin_lock_off', 'security', 0, 'قفل ورود پیشخوان از مرورگر خاموش شد' );
+			}
 		}
 
 		if ( $request->has_param( 'backup_before_update' ) ) {

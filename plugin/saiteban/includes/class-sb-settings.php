@@ -62,6 +62,7 @@ class SB_Settings {
 				'auto_block'   => 0,
 			),
 			'blocked_ips'        => array(),
+			'lock_admin_login'   => 0,
 			'allowed_roles'      => array( 'administrator', 'editor', 'shop_manager' ),
 			'max_upload_mb'      => 16,
 			'pairing_ttl'        => 600,
