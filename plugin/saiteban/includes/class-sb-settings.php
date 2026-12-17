@@ -67,6 +67,13 @@ class SB_Settings {
 			'pairing_ttl'        => 600,
 			'cors_origins'       => array(),
 			'standalone_app_url' => '',
+			'max_devices'        => 3,
+			'purchase_url'       => 'https://zhaket.com/',
+			'notification_prefs' => array(
+				'comment_new'      => 1,
+				'update_available' => 1,
+				'connection_error' => 1,
+			),
 		);
 	}
 
