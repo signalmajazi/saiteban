@@ -171,6 +171,23 @@ class Resanyar_Admin {
 		$pages = self::pages();
 		$first = 'resanyar';
 
+		// When bundled inside Siteban, place every Resanyar screen under the
+		// Siteban menu instead of adding a separate top-level menu.
+		if ( ! defined( 'RESANYAR_STANDALONE' ) && class_exists( 'SB_Admin' ) ) {
+			$parent = SB_Admin::SLUG;
+			foreach ( $pages as $slug => $page ) {
+				add_submenu_page(
+					$parent,
+					$page['title'] . ' — ' . __( 'رسانیار', 'resanyar' ),
+					$first === $slug ? __( 'رسانیار', 'resanyar' ) : $page['title'],
+					self::CAPABILITY,
+					$slug,
+					array( $this, 'render_page' )
+				);
+			}
+			return;
+		}
+
 		add_menu_page(
 			__( 'رسانیار', 'resanyar' ),
 			__( 'رسانیار', 'resanyar' ),

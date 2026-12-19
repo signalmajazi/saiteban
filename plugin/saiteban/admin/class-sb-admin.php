@@ -94,6 +94,11 @@ class SB_Admin {
 			return;
 		}
 
+		// صفحات رسانیار دارایی‌های خودشان را دارند.
+		if ( false !== strpos( (string) $hook, 'resanyar' ) ) {
+			return;
+		}
+
 		wp_enqueue_style( 'saiteban-admin', SAITEBAN_URL . 'admin/assets/admin.css', array(), SAITEBAN_VERSION );
 		wp_enqueue_script( 'saiteban-qr', SAITEBAN_URL . 'app/js/qr.js', array(), SAITEBAN_VERSION, true );
 		wp_enqueue_script( 'saiteban-admin', SAITEBAN_URL . 'admin/assets/admin.js', array( 'saiteban-qr' ), SAITEBAN_VERSION, true );
