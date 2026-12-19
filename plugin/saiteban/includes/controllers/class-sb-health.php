@@ -49,11 +49,25 @@ class SB_Health {
 
 		$checks = array();
 
-		if ( version_compare( PHP_VERSION, '8.0', '<' ) ) {
+		if ( version_compare( PHP_VERSION, '7.0', '<' ) ) {
 			$checks[] = array(
 				'level'   => 'warn',
 				'label'   => 'نسخه PHP',
-				'message' => 'نسخه PHP پایین‌تر از ۸ است.',
+				'message' => 'نسخه PHP پایین‌تر از ۷ است؛ افزونه به PHP 7.0 یا بالاتر نیاز دارد.',
+			);
+		} elseif ( version_compare( PHP_VERSION, '7.4', '<' ) ) {
+			$checks[] = array(
+				'level'   => 'info',
+				'label'   => 'نسخه PHP',
+				'message' => 'نسخه PHP قدیمی است؛ PHP 7.4 یا بالاتر توصیه می‌شود.',
+			);
+		}
+
+		if ( version_compare( get_bloginfo( 'version' ), '5.0', '<' ) ) {
+			$checks[] = array(
+				'level'   => 'warn',
+				'label'   => 'نسخه وردپرس',
+				'message' => 'افزونه به وردپرس 5.0 یا بالاتر نیاز دارد.',
 			);
 		}
 

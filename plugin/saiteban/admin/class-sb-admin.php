@@ -181,7 +181,7 @@ class SB_Admin {
 
 		if ( class_exists( 'SB_Resanyar' ) && SB_Resanyar::is_available() ) {
 			$nav['send'] = array(
-				'label' => 'ارسال به پیام‌رسان‌ها',
+				'label' => 'ارسال و انتشار',
 				'icon'  => 'send',
 				'url'   => admin_url( 'admin.php?page=resanyar' ),
 			);
@@ -595,9 +595,16 @@ class SB_Admin {
 
 		$checks[] = array(
 			'label'  => 'نسخه PHP',
-			'ok'     => version_compare( PHP_VERSION, '8.0', '>=' ),
+			'ok'     => version_compare( PHP_VERSION, '7.0', '>=' ),
 			'value'  => PHP_VERSION,
-			'hint'   => 'افزونه به PHP 8.0 یا بالاتر نیاز دارد.',
+			'hint'   => 'افزونه به PHP 7.0 یا بالاتر نیاز دارد.',
+		);
+
+		$checks[] = array(
+			'label'  => 'نسخه وردپرس',
+			'ok'     => version_compare( get_bloginfo( 'version' ), '5.0', '>=' ),
+			'value'  => get_bloginfo( 'version' ),
+			'hint'   => 'افزونه به وردپرس 5.0 یا بالاتر نیاز دارد.',
 		);
 
 		$checks[] = array(

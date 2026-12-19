@@ -150,7 +150,7 @@ foreach ( get_taxonomies( array(), 'objects' ) as $taxonomy_object ) {
 
 				<div class="rsn-field">
 					<label for="rsn-bot-webhook"><?php esc_html_e( 'آدرس وب‌هوک ربات', 'resanyar' ); ?></label>
-					<div class="rsn-input-wrap">
+					<div class="rsn-input-wrap rsn-input-wrap--action">
 						<input
 							type="text"
 							id="rsn-bot-webhook"

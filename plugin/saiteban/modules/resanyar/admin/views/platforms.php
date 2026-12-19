@@ -67,7 +67,7 @@ $focus     = isset( $_GET['focus'] ) ? sanitize_key( wp_unslash( $_GET['focus'] 
 
 					<div class="rsn-field">
 						<label for="rsn-<?php echo esc_attr( $key ); ?>-token"><?php echo $is_hook ? esc_html__( 'کلید امضای درخواست (HMAC-SHA256)', 'resanyar' ) : esc_html__( 'توکن ربات', 'resanyar' ); ?></label>
-						<div class="rsn-input-wrap">
+						<div class="rsn-input-wrap rsn-input-wrap--secret">
 							<input
 								type="password"
 								id="rsn-<?php echo esc_attr( $key ); ?>-token"

@@ -105,8 +105,9 @@ $field_labels = array(
 					<div class="rsn-mapping">
 						<?php foreach ( $field_sources as $field_key => $sources ) : ?>
 							<?php
-							$row    = isset( $fields[ $field_key ] ) ? $fields[ $field_key ] : array(
-								'source'   => array_key_first( $sources ),
+							$source_keys = is_array( $sources ) ? array_keys( $sources ) : array();
+							$row         = isset( $fields[ $field_key ] ) ? $fields[ $field_key ] : array(
+								'source'   => isset( $source_keys[0] ) ? (string) $source_keys[0] : '',
 								'meta_key' => '',
 							);
 							$source = isset( $row['source'] ) ? $row['source'] : '';

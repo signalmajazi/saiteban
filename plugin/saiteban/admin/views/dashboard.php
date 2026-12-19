@@ -167,7 +167,7 @@ SB_Admin::render_site_header( 'dashboard', 'مدیریت سایت از گوشی'
 		<div class="sb-card-head">
 			<h2><?php echo SB_Admin::icon( 'send', 18 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> ارسال به پیام‌رسان‌ها</h2>
 			<?php if ( $sending['available'] ) : ?>
-				<a class="sb-link" href="<?php echo esc_url( admin_url( 'admin.php?page=resanyar-platforms' ) ); ?>">مدیریت پلتفرم‌ها</a>
+				<a class="sb-link" href="<?php echo esc_url( admin_url( 'admin.php?page=resanyar&tab=platforms' ) ); ?>">مدیریت پلتفرم‌ها</a>
 			<?php endif; ?>
 		</div>
 
@@ -209,9 +209,9 @@ SB_Admin::render_site_header( 'dashboard', 'مدیریت سایت از گوشی'
 
 		<?php if ( $sending['available'] ) : ?>
 			<div class="sb-inline-actions" style="margin-top:14px">
-				<a class="sb-btn" href="<?php echo esc_url( admin_url( 'admin.php?page=resanyar' ) ); ?>">پیشخوان ارسال</a>
-				<a class="sb-btn" href="<?php echo esc_url( admin_url( 'admin.php?page=resanyar-test' ) ); ?>">ارسال آزمایشی</a>
-				<a class="sb-btn" href="<?php echo esc_url( admin_url( 'admin.php?page=resanyar-stats' ) ); ?>">آمار ارسال</a>
+				<a class="sb-btn" href="<?php echo esc_url( admin_url( 'admin.php?page=resanyar' ) ); ?>">ارسال و انتشار</a>
+				<a class="sb-btn" href="<?php echo esc_url( admin_url( 'admin.php?page=resanyar&tab=test' ) ); ?>">ارسال آزمایشی</a>
+				<a class="sb-btn" href="<?php echo esc_url( admin_url( 'admin.php?page=resanyar&tab=stats' ) ); ?>">آمار ارسال</a>
 			</div>
 		<?php endif; ?>
 	</div>

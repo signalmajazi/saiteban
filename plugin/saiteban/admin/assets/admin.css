@@ -22,8 +22,10 @@
 	--sb-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 12px 30px -22px rgba(16, 24, 40, .45);
 	--sb-font: Vazirmatn, "IRANSansX", "IRANSans", "Segoe UI", Tahoma, sans-serif;
 
-	max-width: 1180px;
-	margin: 20px 20px 32px 0;
+	width: auto;
+	max-width: none;
+	margin: 12px 16px 32px;
+	box-sizing: border-box;
 	direction: rtl;
 	color: var(--sb-ink);
 	font-family: var(--sb-font);
@@ -430,16 +432,25 @@
 	align-items: center;
 	justify-content: center;
 	gap: 6px;
+	width: auto;
+	min-height: 0;
 	padding: 9px 18px;
 	border-radius: 10px;
 	border: 1px solid var(--sb-line);
 	background: #fff;
+	background-image: none;
 	color: var(--sb-ink) !important;
 	font-family: var(--sb-font);
 	font-size: 13px;
 	font-weight: 600;
 	line-height: 1.5;
+	letter-spacing: normal;
+	text-transform: none;
 	text-decoration: none !important;
+	text-shadow: none;
+	box-shadow: none;
+	-webkit-appearance: none;
+	appearance: none;
 	cursor: pointer;
 	transition: background .15s ease, border-color .15s ease, box-shadow .15s ease;
 	white-space: nowrap;
@@ -448,6 +459,11 @@
 .sb-btn:hover {
 	border-color: #c5d0e3;
 	background: #f7f9fc;
+}
+
+.sb-btn:focus-visible {
+	outline: 2px solid var(--sb-brand);
+	outline-offset: 2px;
 }
 
 .sb-btn--primary {
@@ -462,15 +478,76 @@
 	border-color: var(--sb-brand-strong);
 }
 
+/* دکمه‌های استاندارد وردپرس داخل صفحات افزونه، هم‌شکل دکمه‌های سایت‌بان */
+.sb-wrap .button,
+.sb-wrap .button-secondary {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-height: 36px;
+	padding: 0 16px;
+	border-radius: 10px;
+	border: 1px solid #cfd7e5;
+	background: #fff;
+	background-image: none;
+	color: var(--sb-ink);
+	font-family: var(--sb-font);
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 34px;
+	letter-spacing: normal;
+	text-transform: none;
+	text-decoration: none;
+	text-shadow: none;
+	box-shadow: none;
+	vertical-align: middle;
+}
+
+.sb-wrap .button:hover,
+.sb-wrap .button-secondary:hover {
+	background: #f7f9fc;
+	border-color: #b9c4d8;
+	color: var(--sb-ink);
+}
+
+.sb-wrap .button:focus-visible,
+.sb-wrap .button-secondary:focus-visible {
+	outline: 2px solid var(--sb-brand);
+	outline-offset: 2px;
+	box-shadow: none;
+}
+
 .sb-wrap .button-primary {
 	background: var(--sb-brand);
 	border-color: var(--sb-brand);
+	color: #fff;
 	font-family: var(--sb-font);
+	box-shadow: 0 8px 18px -10px rgba(27, 110, 90, .8);
 }
 
 .sb-wrap .button-primary:hover {
 	background: var(--sb-brand-strong);
 	border-color: var(--sb-brand-strong);
+	color: #fff;
+}
+
+.sb-wrap .button-hero {
+	min-height: 42px;
+	padding: 0 24px;
+	font-size: 14px;
+	line-height: 40px;
+}
+
+.sb-wrap .button-link-delete,
+.sb-wrap .button-link-delete:hover {
+	min-height: 0;
+	padding: 0;
+	border-color: transparent;
+	background: transparent;
+	color: var(--sb-err);
+	line-height: inherit;
+	box-shadow: none;
 }
 
 /* ================= وضعیت و بخش‌ها ================= */
@@ -1080,8 +1157,9 @@ textarea.sb-input {
 /* ================= واکنش‌گرایی ================= */
 
 .sb-wrap.rsn-wrap {
-	max-width: 1180px;
-	margin: 20px 20px 32px 0;
+	width: auto;
+	max-width: none;
+	margin: 12px 16px 32px;
 }
 
 @media (max-width: 1100px) {
@@ -1099,8 +1177,9 @@ textarea.sb-input {
 }
 
 @media (max-width: 782px) {
-	.sb-wrap {
-		margin: 12px 10px 24px;
+	.sb-wrap,
+	.sb-wrap.rsn-wrap {
+		margin: 10px 8px 24px;
 	}
 
 	.sb-header {
@@ -1143,5 +1222,18 @@ textarea.sb-input {
 	.sb-grid--stats,
 	.sb-quick {
 		grid-template-columns: 1fr;
+	}
+}
+
+/* ================= کاهش انیمیشن ================= */
+
+@media (prefers-reduced-motion: reduce) {
+	.sb-wrap *,
+	.sb-wrap *::before,
+	.sb-wrap *::after {
+		animation-duration: .001ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: .001ms !important;
+		scroll-behavior: auto !important;
 	}
 }

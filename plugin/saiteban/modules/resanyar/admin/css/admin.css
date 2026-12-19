@@ -35,8 +35,10 @@
 	--rsn-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 10px 28px -18px rgba(16, 24, 40, .35);
 	--rsn-font: Vazirmatn, "IRANSans", "Segoe UI", Tahoma, sans-serif;
 
-	margin: 20px 20px 0 0;
-	max-width: 1360px;
+	margin: 12px 16px 32px;
+	width: auto;
+	max-width: none;
+	box-sizing: border-box;
 	color: var(--rsn-ink);
 	font-family: var(--rsn-font);
 	font-size: 14px;
@@ -387,16 +389,28 @@
 	align-items: center;
 	justify-content: center;
 	gap: 6px;
+	width: auto;
+	height: auto;
+	min-height: 0;
+	margin: 0;
 	padding: 9px 20px;
 	border-radius: 10px;
 	border: 1px solid transparent;
+	background-color: transparent;
+	background-image: none;
 	font-family: var(--rsn-font);
 	font-size: 13.5px;
 	font-weight: 700;
 	line-height: 1.5;
-	cursor: pointer;
+	letter-spacing: normal;
+	text-transform: none;
 	text-decoration: none !important;
-	transition: transform .1s ease, background .15s ease, box-shadow .15s ease;
+	text-shadow: none;
+	box-shadow: none;
+	-webkit-appearance: none;
+	appearance: none;
+	cursor: pointer;
+	transition: transform .1s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease;
 	white-space: nowrap;
 }
 
@@ -404,47 +418,63 @@
 	transform: translateY(1px);
 }
 
+.rsn-btn:focus-visible {
+	outline: 2px solid var(--rsn-brand);
+	outline-offset: 2px;
+}
+
 .rsn-btn--primary {
-	background: var(--rsn-brand);
+	background-color: var(--rsn-brand);
+	border-color: var(--rsn-brand);
 	color: #fff !important;
 	box-shadow: 0 10px 20px -12px rgba(31, 111, 92, .9);
 }
 
 .rsn-btn--primary:hover {
-	background: var(--rsn-brand-strong);
+	background-color: var(--rsn-brand-strong);
+	border-color: var(--rsn-brand-strong);
 	color: #fff !important;
 }
 
 .rsn-btn--ghost {
-	background: #fff;
+	background-color: #fff;
 	border-color: var(--rsn-line);
 	color: var(--rsn-ink) !important;
+	box-shadow: none;
 }
 
 .rsn-btn--ghost:hover {
 	border-color: var(--rsn-brand);
+	background-color: #fff;
 	color: var(--rsn-brand) !important;
+	box-shadow: none;
 }
 
 .rsn-btn--danger-ghost {
-	background: #fff;
+	background-color: #fff;
 	border-color: #f3c7c2;
 	color: var(--rsn-err) !important;
+	box-shadow: none;
 }
 
 .rsn-btn--danger-ghost:hover {
-	background: var(--rsn-err-soft);
+	background-color: var(--rsn-err-soft);
+	border-color: #e9a8a0;
+	color: var(--rsn-err) !important;
 }
 
-.rsn-btn--sm {
+.rsn-btn--sm,
+.rsn-btn--small {
 	padding: 6px 14px;
 	font-size: 12.5px;
 }
 
 .rsn-btn:disabled,
-.rsn-btn.is-busy {
+.rsn-btn.is-busy,
+.rsn-btn[disabled] {
 	opacity: .55;
 	cursor: not-allowed;
+	transform: none;
 }
 
 .rsn-link {
@@ -734,10 +764,23 @@
 .rsn-input-wrap {
 	position: relative;
 	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
 }
 
 .rsn-input-wrap input {
-	padding-left: 38px;
+	flex: 1 1 auto;
+	min-width: 0;
+	padding-left: 12px;
+}
+
+.rsn-input-wrap--secret input {
+	padding-left: 40px;
+}
+
+.rsn-input-wrap .rsn-btn {
+	flex: 0 0 auto;
 }
 
 .rsn-eye {
@@ -749,9 +792,18 @@
 	place-items: center;
 	width: 30px;
 	height: 30px;
+	margin: 0;
+	padding: 0;
 	border: 0;
 	background: transparent;
+	background-image: none;
 	color: var(--rsn-muted);
+	font-size: 14px;
+	line-height: 1;
+	box-shadow: none;
+	text-shadow: none;
+	-webkit-appearance: none;
+	appearance: none;
 	cursor: pointer;
 	border-radius: 8px;
 }
@@ -759,6 +811,11 @@
 .rsn-eye:hover {
 	color: var(--rsn-brand);
 	background: var(--rsn-brand-soft);
+}
+
+.rsn-eye:focus-visible {
+	outline: 2px solid var(--rsn-brand);
+	outline-offset: 1px;
 }
 
 /* Switches / checks */
@@ -1177,21 +1234,36 @@
 }
 
 .rsn-chip {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	margin: 0;
 	padding: 4px 10px;
 	border-radius: 999px;
 	border: 1px solid #cfe0ff;
-	background: var(--rsn-accent-soft);
+	background-color: var(--rsn-accent-soft);
+	background-image: none;
 	color: #2d4fa8;
 	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 	font-size: 11.5px;
+	line-height: 1.6;
+	box-shadow: none;
+	text-shadow: none;
+	-webkit-appearance: none;
+	appearance: none;
 	cursor: pointer;
-	transition: background .15s ease, transform .1s ease;
+	transition: background-color .15s ease, transform .1s ease;
 	direction: ltr;
 }
 
 .rsn-chip:hover {
-	background: #dbe6ff;
+	background-color: #dbe6ff;
 	transform: translateY(-1px);
+}
+
+.rsn-chip:focus-visible {
+	outline: 2px solid var(--rsn-accent);
+	outline-offset: 1px;
 }
 
 .rsn-template-editor {
@@ -1566,12 +1638,22 @@
 	place-items: center;
 	min-width: 32px;
 	height: 32px;
+	margin: 0;
 	padding: 0 8px;
 	border-radius: 8px;
 	border: 1px solid var(--rsn-line);
-	background: #fff;
+	background-color: #fff;
+	background-image: none;
+	color: var(--rsn-ink);
+	font-family: var(--rsn-font);
 	font-size: 12px;
 	font-weight: 600;
+	line-height: 1;
+	box-shadow: none;
+	text-shadow: none;
+	-webkit-appearance: none;
+	appearance: none;
+	text-decoration: none !important;
 }
 
 .rsn-page-btn.is-active {
@@ -1982,21 +2064,39 @@
 }
 
 .rsn-channel__remove {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
 	width: 32px;
 	height: 32px;
-	border: 1px solid var(--rsn-border, #dcdcde);
+	margin: 0;
+	padding: 0;
+	border: 1px solid var(--rsn-line);
 	border-radius: 8px;
-	background: #fff;
+	background-color: #fff;
+	background-image: none;
 	color: #b32d2e;
+	font-family: var(--rsn-font);
 	font-size: 18px;
+	font-weight: 400;
 	line-height: 1;
+	box-shadow: none;
+	text-shadow: none;
+	-webkit-appearance: none;
+	appearance: none;
 	cursor: pointer;
 }
 
 .rsn-channel__remove:hover,
 .rsn-channel__remove:focus {
-	background: #fcf0f1;
+	background-color: #fcf0f1;
 	border-color: #b32d2e;
+	color: #b32d2e;
+}
+
+.rsn-channel__remove:focus-visible {
+	outline: 2px solid #b32d2e;
+	outline-offset: 1px;
 }
 
 .rsn-help--warn {
@@ -2044,7 +2144,7 @@
 }
 
 @media (max-width: 860px) {
-	.rsn-wrap { margin: 12px 10px 0 0; }
+	.rsn-wrap { margin: 10px 8px 24px; }
 	.rsn-grid--two,
 	.rsn-platform-grid,
 	.rsn-label-grid,
@@ -2124,5 +2224,18 @@
 		overflow-x: auto;
 		flex-wrap: nowrap;
 		-webkit-overflow-scrolling: touch;
+	}
+}
+
+/* ================= کاهش انیمیشن ================= */
+
+@media (prefers-reduced-motion: reduce) {
+	.rsn-wrap *,
+	.rsn-wrap *::before,
+	.rsn-wrap *::after {
+		animation-duration: .001ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: .001ms !important;
+		scroll-behavior: auto !important;
 	}
 }

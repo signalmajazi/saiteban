@@ -1,9 +1,9 @@
 === رسانیار ===
 Contributors: signalmajazi
 Tags: telegram, eitaa, bale, rubika, soroush, auto share, social share
-Requires at least: 5.6
+Requires at least: 5.0
 Tested up to: 6.7
-Requires PHP: 7.4
+Requires PHP: 7.0
 Stable tag: 1.8.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html

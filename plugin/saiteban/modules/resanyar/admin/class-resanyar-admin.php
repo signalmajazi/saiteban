@@ -15,18 +15,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Resanyar_Admin {
 
 	const CAPABILITY = 'manage_options';
+	const MENU_SLUG  = 'resanyar';
+	const TAB_PREFIX = 'resanyar-';
 
 	/**
-	 * Pages: slug => [title, view, capability].
+	 * Tabs: slug => [title, view].
 	 *
 	 * @return array
 	 */
 	public static function pages() {
 		return array(
-			'resanyar'           => array(
-				'title' => __( 'پیشخوان', 'resanyar' ),
-				'view'  => 'dashboard',
-			),
 			'resanyar-platforms' => array(
 				'title' => __( 'پلتفرم‌ها', 'resanyar' ),
 				'view'  => 'platforms',
@@ -62,7 +60,9 @@ class Resanyar_Admin {
 	 * Register hooks.
 	 */
 	public function __construct() {
-		add_action( 'admin_menu', array( $this, 'menu' ) );
+		// Priority 11: after Siteban registers its own top-level menu.
+		add_action( 'admin_menu', array( $this, 'menu' ), 11 );
+		add_action( 'admin_menu', array( $this, 'redirect_legacy_page' ), 999 );
 		add_action( 'admin_enqueue_scripts', array( $this, 'assets' ) );
 		add_action( 'in_admin_header', array( $this, 'clear_foreign_notices' ), 1 );
 		add_filter( 'admin_body_class', array( $this, 'body_class' ) );
@@ -85,8 +85,7 @@ class Resanyar_Admin {
 	public function is_plugin_page() {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read only screen detection.
 		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
-		$pages = self::pages();
-		return '' !== $page && isset( $pages[ $page ] );
+		return self::MENU_SLUG === $page;
 	}
 
 	/**
@@ -153,60 +152,106 @@ class Resanyar_Admin {
 	/**
 	 * URL of one of the plugin admin pages.
 	 *
-	 * @param string $slug Page slug.
+	 * All tabs live inside the single "ارسال و انتشار" screen; the tab slug
+	 * is passed as a query argument so only one WordPress admin page exists.
+	 *
+	 * @param string $slug Page or tab slug.
 	 * @param array  $args Extra query args.
 	 * @return string
 	 */
 	public static function page_url( $slug, array $args = array() ) {
-		$args = array_merge( array( 'page' => $slug ), $args );
-		return add_query_arg( $args, admin_url( 'admin.php' ) );
+		$pages = self::pages();
+		$base  = array( 'page' => self::MENU_SLUG );
+
+		if ( isset( $pages[ $slug ] ) ) {
+			$base['tab'] = substr( $slug, strlen( self::TAB_PREFIX ) );
+		}
+
+		return add_query_arg( array_merge( $base, $args ), admin_url( 'admin.php' ) );
 	}
 
 	/**
-	 * Register menu and submenus.
+	 * Resolve the requested tab slug from the query arguments.
+	 *
+	 * @return string Full tab slug; falls back to the first tab.
+	 */
+	protected static function current_tab() {
+		$pages = self::pages();
+		$keys  = array_keys( $pages );
+		$first = isset( $keys[0] ) ? $keys[0] : '';
+
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read only tab detection.
+		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
+		$tab  = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : '';
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+
+		if ( '' !== $tab ) {
+			$candidate = self::TAB_PREFIX . $tab;
+			if ( isset( $pages[ $candidate ] ) ) {
+				return $candidate;
+			}
+		}
+
+		// Direct links such as ?page=resanyar-platforms are still accepted.
+		if ( isset( $pages[ $page ] ) ) {
+			return $page;
+		}
+
+		return $first;
+	}
+
+	/**
+	 * Register the single "ارسال و انتشار" menu entry.
+	 *
+	 * All other screens are tabs inside this page, so the Siteban sidebar
+	 * stays short. Standalone mode gets a single top-level menu instead.
 	 *
 	 * @return void
 	 */
 	public function menu() {
-		$pages = self::pages();
-		$first = 'resanyar';
+		$title = __( 'ارسال و انتشار', 'resanyar' );
 
-		// When bundled inside Siteban, place every Resanyar screen under the
-		// Siteban menu instead of adding a separate top-level menu.
 		if ( ! defined( 'RESANYAR_STANDALONE' ) && class_exists( 'SB_Admin' ) ) {
-			$parent = SB_Admin::SLUG;
-			foreach ( $pages as $slug => $page ) {
-				add_submenu_page(
-					$parent,
-					$page['title'] . ' — ' . __( 'سایت‌بان', 'resanyar' ),
-					$first === $slug ? __( 'ارسال و انتشار', 'resanyar' ) : $page['title'],
-					self::CAPABILITY,
-					$slug,
-					array( $this, 'render_page' )
-				);
-			}
+			add_submenu_page(
+				SB_Admin::SLUG,
+				$title . ' — ' . __( 'سایت‌بان', 'resanyar' ),
+				$title,
+				self::CAPABILITY,
+				self::MENU_SLUG,
+				array( $this, 'render_page' )
+			);
 			return;
 		}
 
 		add_menu_page(
-			__( 'ارسال و انتشار', 'resanyar' ),
-			__( 'ارسال و انتشار', 'resanyar' ),
+			$title,
+			$title,
 			self::CAPABILITY,
-			$first,
+			self::MENU_SLUG,
 			array( $this, 'render_page' ),
 			self::menu_icon(),
 			58
 		);
+	}
 
-		foreach ( $pages as $slug => $page ) {
-			add_submenu_page(
-				$first,
-				$page['title'] . ' — ' . __( 'سایت‌بان', 'resanyar' ),
-				$page['title'],
-				self::CAPABILITY,
-				$slug,
-				array( $this, 'render_page' )
-			);
+	/**
+	 * Redirect old per-tab URLs (?page=resanyar-platforms) to the new
+	 * tabbed URL so bookmarks and cached links keep working.
+	 *
+	 * @return void
+	 */
+	public function redirect_legacy_page() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read only redirect detection.
+		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
+
+		if ( '' === $page || ! current_user_can( self::CAPABILITY ) ) {
+			return;
+		}
+
+		$pages = self::pages();
+		if ( isset( $pages[ $page ] ) ) {
+			wp_safe_redirect( self::page_url( $page ) );
+			exit;
 		}
 	}
 
@@ -291,11 +336,11 @@ class Resanyar_Admin {
 			wp_die( esc_html__( 'دسترسی شما به این صفحه مجاز نیست.', 'resanyar' ) );
 		}
 
-		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : 'resanyar'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$page  = self::current_tab();
 		$pages = self::pages();
 
 		if ( ! isset( $pages[ $page ] ) ) {
-			$page = 'resanyar';
+			return;
 		}
 
 		$view    = $pages[ $page ]['view'];
@@ -430,7 +475,7 @@ class Resanyar_Admin {
 
 		$nonce = isset( $_POST[ $field ] ) ? sanitize_text_field( wp_unslash( $_POST[ $field ] ) ) : '';
 		if ( ! wp_verify_nonce( $nonce, $action ) ) {
-			$this->redirect( 'resanyar', 'invalid' );
+			$this->redirect( self::MENU_SLUG, 'invalid' );
 		}
 	}
 
@@ -540,8 +585,8 @@ class Resanyar_Admin {
 	 */
 	public function action_links( $links ) {
 		$custom = array(
-			'<a href="' . esc_url( self::page_url( 'resanyar' ) ) . '">' . esc_html__( 'پیشخوان', 'resanyar' ) . '</a>',
-			'<a href="' . esc_url( self::page_url( 'resanyar-platforms' ) ) . '">' . esc_html__( 'تنظیمات', 'resanyar' ) . '</a>',
+			'<a href="' . esc_url( self::page_url( self::MENU_SLUG ) ) . '">' . esc_html__( 'ارسال و انتشار', 'resanyar' ) . '</a>',
+			'<a href="' . esc_url( self::page_url( 'resanyar-general' ) ) . '">' . esc_html__( 'تنظیمات', 'resanyar' ) . '</a>',
 		);
 
 		return array_merge( $custom, (array) $links );
