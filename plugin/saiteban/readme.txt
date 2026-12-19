@@ -4,7 +4,7 @@ Tags: mobile app, pwa, woocommerce, admin, remote management
 Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 8.0
-Stable tag: 2.12.0
+Stable tag: 2.12.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -67,6 +67,9 @@ License URI: https://www.gnu.org/licenses/gpl-2.0.html
 نه. تا وقتی توکن محصول تنظیم نشده، همه امکانات آزاد است. بعد از تنظیم توکن هم «حالت نمایشی» در تنظیمات، لایسنس را برای تست و بررسی نادیده می‌گیرد.
 
 == Changelog ==
+
+= 2.12.1 =
+* رسانیار حالا زیر منوی «سایت‌بان» در پیشخوان وردپرس است؛ همهٔ صفحه‌هایش از همان‌جا مدیریت می‌شوند و منوی جداگانه‌ای نمی‌سازد.
 
 = 2.12.0 =
 * رسانیار به‌صورت ماژول داخل سایت‌بان: ارسال خودکار مطالب به ایتا، بله، تلگرام، روبیکا، سروش و وب‌هوک.
