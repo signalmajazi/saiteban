@@ -164,6 +164,11 @@
 	};
 
 	App.back = function () {
+		// اگر کشوی منو باز است، اول همان بسته می‌شود.
+		if (closeDrawer()) {
+			return;
+		}
+
 		// اگر پنجره‌ای (انتخاب تصویر، بلوک، تنظیمات…) باز است، اول همان
 		// بسته می‌شود. قبلاً برگشت کاربر را از صفحه بیرون می‌برد و نوشته
 		// نیمه‌کاره رها می‌شد.
@@ -191,6 +196,10 @@
 	 * @returns {string}
 	 */
 	window.__sbHardwareBack = function () {
+		if (closeDrawer()) {
+			return '1';
+		}
+
 		if (UI.closeTopSheet && UI.closeTopSheet()) {
 			return '1';
 		}
@@ -268,6 +277,8 @@
 
 		var right = '';
 
+		right += '<button class="icon-btn" data-action="drawer" aria-label="منوی بخش‌ها">' + Icons.svg('menu', 20) + '</button>';
+
 		if (options.back) {
 			right += '<button class="icon-btn" data-action="back" aria-label="بازگشت">' + Icons.svg('back', 20) + '</button>';
 		}
@@ -309,11 +320,194 @@
 			tabBar(active);
 	};
 
+	/* ---------- کشوی منو ---------- */
+
+	var drawerEl = null;
+
+	function drawerGroups() {
+		var modules = (App.session && App.session.modules) || {};
+		var groups = [];
+
+		groups.push({
+			title: '',
+			items: [{ path: 'dashboard', icon: 'home', label: 'خانه' }]
+		});
+
+		var content = [];
+
+		if (modules.content) {
+			content.push({ path: 'content', icon: 'pen', label: 'نوشته‌ها و برگه‌ها' });
+			content.push({ path: 'terms', icon: 'tag', label: 'طبقه‌بندی‌ها' });
+		}
+		if (modules.media) {
+			content.push({ path: 'media', icon: 'image', label: 'رسانه' });
+		}
+		if (modules.comments) {
+			content.push({ path: 'comments', icon: 'comment', label: 'دیدگاه‌ها' });
+		}
+		if (content.length) {
+			groups.push({ title: 'محتوا', items: content });
+		}
+
+		if (modules.resanyar) {
+			groups.push({
+				title: 'انتشار',
+				items: [{
+					path: 'resanyar',
+					icon: 'send',
+					label: 'ارسال و انتشار',
+					sub: 'پیام‌رسان‌ها، قالب پیام، ربات و آمار'
+				}]
+			});
+		}
+
+		if (modules.woo) {
+			groups.push({
+				title: 'فروشگاه',
+				items: [
+					{ path: 'orders', icon: 'cart', label: 'سفارش‌ها' },
+					{ path: 'products', icon: 'box', label: 'محصولات' },
+					{ path: 'coupons', icon: 'tag', label: 'کوپن‌های تخفیف' },
+					{ path: 'customers', icon: 'users', label: 'مشتریان' },
+					{ path: 'reviews', icon: 'comment', label: 'دیدگاه‌های محصول' },
+					{ path: 'woo-reports', icon: 'chart', label: 'گزارش فروش' },
+					{ path: 'woo-settings', icon: 'gear', label: 'تنظیمات فروشگاه' }
+				]
+			});
+		}
+
+		var manage = [];
+
+		if (modules.health) {
+			manage.push({ path: 'health', icon: 'pulse', label: 'سلامت و امنیت' });
+		}
+		if (modules.users) {
+			manage.push({ path: 'users', icon: 'users', label: 'کاربران' });
+		}
+		if (modules.plugins) {
+			manage.push({ path: 'plugins', icon: 'puzzle', label: 'افزونه‌ها' });
+		}
+		if (modules.site) {
+			manage.push({ path: 'site', icon: 'globe', label: 'سایت و قالب' });
+			manage.push({ path: 'themes', icon: 'palette', label: 'قالب‌ها' });
+			manage.push({ path: 'menus', icon: 'list', label: 'منوها' });
+			manage.push({ path: 'widgets', icon: 'grid', label: 'ویجت‌ها' });
+			manage.push({ path: 'site-settings', icon: 'sliders', label: 'تنظیمات سایت' });
+			manage.push({ path: 'logs', icon: 'file', label: 'لاگ خطا' });
+		}
+		if (manage.length) {
+			groups.push({ title: 'مدیریت سایت', items: manage });
+		}
+
+		groups.push({
+			title: 'برنامه',
+			items: [
+				{ path: 'settings', icon: 'sparkle', label: 'تنظیمات اپ' },
+				{ path: 'about', icon: 'shield', label: 'درباره' }
+			]
+		});
+
+		return groups;
+	}
+
+	/**
+	 * بستن کشوی منو.
+	 * @returns {boolean} درست اگر باز بود و بسته شد.
+	 */
+	function closeDrawer() {
+		if (!drawerEl) {
+			return false;
+		}
+
+		var node = drawerEl;
+		drawerEl = null;
+		node.classList.remove('open');
+		document.body.classList.remove('drawer-open');
+
+		setTimeout(function () {
+			if (node.parentNode) {
+				node.parentNode.removeChild(node);
+			}
+		}, 200);
+
+		return true;
+	}
+
+	/**
+	 * باز کردن کشوی منوی دسته‌بندی‌شده.
+	 */
+	function openDrawer() {
+		if (drawerEl) {
+			return;
+		}
+
+		var route = parseHash();
+		var current = route.name;
+		var aliases = { 'product-edit': 'products', search: 'dashboard', media: 'content', terms: 'content' };
+		current = aliases[current] || current;
+		var site = (App.session && App.session.site) || {};
+		var groups = drawerGroups();
+
+		var html = '<div class="drawer-backdrop" data-drawer-close></div>' +
+			'<aside class="drawer" role="dialog" aria-modal="true" aria-label="منوی سایت‌بان">' +
+			'<div class="drawer-head">' +
+			'<span class="topbar-logo">' + Icons.svg('shield', 20) + '</span>' +
+			'<div class="drawer-site"><strong>' + UI.esc(site.name || 'سایت‌بان') + '</strong>' +
+			'<span dir="ltr">' + UI.esc((site.url || '').replace(/^https?:\/\//, '').replace(/\/$/, '')) + '</span></div>' +
+			'<button type="button" class="icon-btn" data-drawer-close aria-label="بستن">' + Icons.svg('close', 18) + '</button>' +
+			'</div>' +
+			'<nav class="drawer-body">' + groups.map(function (group) {
+				return (group.title ? '<div class="drawer-group-title">' + UI.esc(group.title) + '</div>' : '') +
+					'<div class="drawer-group">' + group.items.map(function (item) {
+						var active = current === item.path;
+						return '<a href="#/' + item.path + '" class="drawer-item' + (active ? ' active' : '') + (item.sub ? ' featured' : '') + '" data-drawer-link>' +
+							'<span class="drawer-ico">' + Icons.svg(item.icon, 18) + '</span>' +
+							'<span class="drawer-text"><span>' + UI.esc(item.label) + '</span>' +
+							(item.sub ? '<em>' + UI.esc(item.sub) + '</em>' : '') +
+							'</span>' +
+							'<span class="drawer-chev">' + Icons.svg('back', 15) + '</span>' +
+							'</a>';
+					}).join('') + '</div>';
+			}).join('') + '</nav>' +
+			'</aside>';
+
+		drawerEl = document.createElement('div');
+		drawerEl.className = 'drawer-root';
+		drawerEl.innerHTML = html;
+		document.body.appendChild(drawerEl);
+		document.body.classList.add('drawer-open');
+
+		function show() {
+			if (drawerEl) {
+				drawerEl.classList.add('open');
+			}
+		}
+
+		if (window.requestAnimationFrame) {
+			window.requestAnimationFrame(show);
+		} else {
+			setTimeout(show, 10);
+		}
+
+		drawerEl.addEventListener('click', function (event) {
+			if (event.target.closest('[data-drawer-close]')) {
+				closeDrawer();
+				return;
+			}
+
+			if (event.target.closest('[data-drawer-link]')) {
+				closeDrawer();
+			}
+		});
+	}
+
 	/* ---------- رندر ---------- */
 
 	App.renderSeq = App.renderSeq || 0;
 
 	async function render() {
+		closeDrawer();
+
 		if (App.locked) {
 			return;
 		}
@@ -725,6 +919,7 @@
 
 	function renderConnect(notice) {
 		App.locked = false;
+		closeDrawer();
 
 		var app = document.getElementById('app');
 		var boot = document.getElementById('boot');
@@ -1329,6 +1524,7 @@
 
 	function showLockScreen() {
 		App.locked = true;
+		closeDrawer();
 		document.body.classList.add('lock-screen');
 
 		var app = document.getElementById('app');
@@ -1833,14 +2029,14 @@
 	/* ---------- داشبورد ---------- */
 
 	var iconByType = {
-		order_new: '🛒',
-		order_status: '📦',
-		comment_new: '💬',
-		user_new: '👤',
-		update_available: '⬆️',
-		login_fail: '🔐',
-		ssl_expiring: '🔒',
-		disk_low: '💾'
+		order_new: 'cart',
+		order_status: 'box',
+		comment_new: 'comment',
+		user_new: 'users',
+		update_available: 'download',
+		login_fail: 'lock',
+		ssl_expiring: 'shield',
+		disk_low: 'cloud'
 	};
 
 	App.register('dashboard', async function () {
@@ -1894,10 +2090,20 @@
 
 			// جست‌وجوی سراسری در نوشته، رسانه، کاربر و محصول.
 			'<button class="dash-search" data-nav="search">' +
-			Icons.svg('search', 17) + '<span>جست‌وجو در نوشته‌ها، رسانه، کاربران…</span></button>' +
+			Icons.svg('search', 17) + '<span>جست‌وجو در نوشته‌ها، رسانه، کاربران…</span></button>';
 
-			// ورود یک‌کلیکی به پیشخوان وردپرس؛ بدون نام کاربری و رمز وردپرس.
-			'<div class="quick-actions">' +
+		// کارت برجستهٔ ارسال و انتشار روی صفحه خانه.
+		if (App.module('resanyar')) {
+			html += '<button class="dash-feature" data-nav="resanyar">' +
+				'<span class="dash-feature-ico">' + Icons.svg('send', 22) + '</span>' +
+				'<span class="dash-feature-body"><strong>ارسال و انتشار</strong>' +
+				'<em>ارسال نوشته به پیام‌رسان‌ها و شبکه‌ها؛ پلتفرم‌ها، قالب پیام، ربات و آمار</em></span>' +
+				'<span class="dash-feature-go">' + Icons.svg('back', 18) + '</span>' +
+				'</button>';
+		}
+
+		// ورود یک‌کلیکی به پیشخوان وردپرس؛ بدون نام کاربری و رمز وردپرس.
+		html += '<div class="quick-actions">' +
 			'<button class="quick-action" data-open-admin>' + Icons.svg('globe', 18) + '<span>پیشخوان وردپرس</span></button>' +
 			'<button class="quick-action" data-nav="content/new">' + Icons.svg('pen', 18) + '<span>نوشته جدید</span></button>' +
 			'<button class="quick-action" data-nav="media">' + Icons.svg('image', 18) + '<span>رسانه</span></button>' +
@@ -1967,9 +2173,10 @@
 			sections.splice(3, 0, { path: 'orders', icon: 'cart', label: 'سفارش‌ها' });
 		}
 
-		html += '<div class="card">' +
-			'<div class="card-title">' + Icons.svg('grid', 17) + ' همه بخش‌ها' +
-			'<span class="link" data-nav="more">بیشتر</span></div>' +
+		html += '<details class="card fold-card">' +
+			'<summary class="fold-head"><span class="fold-title">' + Icons.svg('grid', 17) + ' همه بخش‌ها' +
+			'<span class="fold-count">' + UI.num(sections.length) + '</span></span>' +
+			'<span class="fold-chev">' + Icons.svg('chevron', 18) + '</span></summary>' +
 			'<div class="section-grid">' + sections.map(function (item) {
 				return '<button class="section-tile" data-section="' + item.path + '"' +
 					(item.type ? ' data-section-type="' + item.type + '"' : '') +
@@ -1977,7 +2184,10 @@
 					'<span class="section-ico">' + Icons.svg(item.icon, 20) + '</span>' +
 					'<span>' + UI.esc(item.label) + '</span>' +
 					'</button>';
-			}).join('') + '</div></div>';
+			}).join('') + '</div>' +
+			'<div class="fold-foot"><button class="btn btn-sm btn-block btn-ghost" data-nav="more">' +
+			Icons.svg('grid', 15) + ' دیدن همهٔ بخش‌ها در «بیشتر»</button></div>' +
+			'</details>';
 
 		/* ---------- آمار بازدید ---------- */
 		if (visits && visits.available) {
@@ -2139,7 +2349,7 @@
 		} else {
 			html += '<div class="timeline">' + notifications.map(function (item) {
 				return '<div class="timeline-item">' +
-					'<div class="small">' + (iconByType[item.type] || '•') + ' ' + UI.esc(item.title) + '</div>' +
+					'<div class="small timeline-title"><span class="timeline-ico">' + Icons.svg(iconByType[item.type] || 'pulse', 15) + '</span>' + UI.esc(item.title) + '</div>' +
 					(item.body ? '<div class="tiny muted">' + UI.esc(UI.trim(item.body, 90)) + '</div>' : '') +
 					'<div class="tiny muted">' + UI.relative(item.date) + '</div>' +
 					'</div>';
@@ -2237,7 +2447,7 @@
 				html: items.length
 					? '<div class="timeline">' + items.map(function (item) {
 						return '<div class="timeline-item">' +
-							'<div class="small">' + (iconByType[item.type] || '•') + ' ' + UI.esc(item.title) + '</div>' +
+							'<div class="small timeline-title"><span class="timeline-ico">' + Icons.svg(iconByType[item.type] || 'pulse', 15) + '</span>' + UI.esc(item.title) + '</div>' +
 							(item.body ? '<div class="tiny muted">' + UI.esc(item.body) + '</div>' : '') +
 							'<div class="tiny muted">' + UI.relative(item.date) + '</div>' +
 							'</div>';
@@ -2374,6 +2584,8 @@
 
 		if (name === 'refresh') {
 			App.refresh();
+		} else if (name === 'drawer') {
+			openDrawer();
 		} else if (name === 'back') {
 			App.back();
 		} else if (name === 'notifications') {

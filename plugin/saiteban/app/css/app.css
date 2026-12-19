@@ -3544,3 +3544,430 @@ iframe {
 #resanyar-editor-host .list-item { gap: 8px; }
 #resanyar-editor-host .list-item label { cursor: pointer; }
 #resanyar-editor-host .list-item input[type="checkbox"] { width: 18px; height: 18px; flex: 0 0 auto; }
+
+/* ---------- کشوی منو ---------- */
+body.drawer-open { overflow: hidden; }
+
+.drawer-root {
+	position: fixed;
+	inset: 0;
+	z-index: 80;
+	pointer-events: none;
+}
+
+.drawer-root.open { pointer-events: auto; }
+
+.drawer-backdrop {
+	position: absolute;
+	inset: 0;
+	background: rgba(15, 23, 42, .45);
+	opacity: 0;
+	transition: opacity .2s ease;
+}
+
+.drawer-root.open .drawer-backdrop { opacity: 1; }
+
+.drawer {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	right: 0;
+	width: min(86vw, 330px);
+	background: var(--surface);
+	color: var(--text);
+	box-shadow: -12px 0 32px rgba(15, 23, 42, .18);
+	display: flex;
+	flex-direction: column;
+	transform: translateX(100%);
+	transition: transform .22s ease;
+	padding-top: var(--safe-top);
+	padding-bottom: var(--safe-bottom);
+}
+
+.drawer-root.open .drawer { transform: translateX(0); }
+
+.drawer-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 14px 14px 12px;
+	border-bottom: 1px solid var(--line);
+}
+
+.drawer-site {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.drawer-site strong {
+	font-size: 14px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.drawer-site span {
+	font-size: 11px;
+	color: var(--muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.drawer-body {
+	flex: 1;
+	overflow-y: auto;
+	-webkit-overflow-scrolling: touch;
+	padding: 6px 10px 22px;
+}
+
+.drawer-group-title {
+	font-size: 11px;
+	font-weight: 700;
+	color: var(--muted);
+	padding: 14px 8px 4px;
+}
+
+.drawer-group {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.drawer-item {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 8px 8px;
+	border-radius: 12px;
+	color: var(--text);
+	text-decoration: none;
+}
+
+.drawer-item:active { background: var(--surface-2); }
+
+.drawer-item.active {
+	background: var(--brand-soft);
+	color: var(--brand);
+}
+
+.drawer-ico {
+	width: 34px;
+	height: 34px;
+	border-radius: 10px;
+	display: grid;
+	place-items: center;
+	background: var(--surface-2);
+	color: var(--muted);
+	flex: 0 0 auto;
+}
+
+.drawer-item.active .drawer-ico,
+.drawer-item.featured .drawer-ico {
+	background: linear-gradient(135deg, var(--brand), var(--brand-2));
+	color: #fff;
+}
+
+.drawer-text {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.drawer-text span { font-size: 14px; font-weight: 600; }
+
+.drawer-text em {
+	font-style: normal;
+	font-size: 11px;
+	color: var(--muted);
+	line-height: 1.5;
+}
+
+.drawer-item.featured {
+	border: 1px solid var(--line);
+	background: var(--surface-2);
+	margin-bottom: 4px;
+}
+
+.drawer-chev {
+	color: var(--muted);
+	opacity: .6;
+	display: inline-flex;
+	flex: 0 0 auto;
+}
+
+/* ---------- کارت‌های جمع‌شونده ---------- */
+.fold-card {
+	padding: 0;
+	overflow: hidden;
+}
+
+.fold-head {
+	list-style: none;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 13px 14px;
+	cursor: pointer;
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+.fold-head::-webkit-details-marker { display: none; }
+
+.fold-title {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	font-weight: 700;
+	font-size: 14px;
+	min-width: 0;
+	flex-wrap: wrap;
+}
+
+.fold-title .pill { font-weight: 600; }
+
+.fold-count {
+	min-width: 22px;
+	height: 22px;
+	padding: 0 6px;
+	border-radius: 999px;
+	background: var(--surface-2);
+	color: var(--muted);
+	font-size: 11px;
+	display: inline-grid;
+	place-items: center;
+	font-weight: 600;
+}
+
+.fold-chev {
+	color: var(--muted);
+	display: inline-flex;
+	flex: 0 0 auto;
+	transition: transform .2s ease;
+}
+
+details[open] > .fold-head .fold-chev { transform: rotate(180deg); }
+
+.fold-card > .list,
+.fold-card > .section-grid { margin: 0 10px 10px; }
+
+.fold-body { padding: 0 14px 14px; }
+
+.fold-foot { padding: 0 12px 12px; }
+
+.fold-card.security-card .fold-body { padding-top: 0; }
+
+/* ---------- کارت برجستهٔ ارسال و انتشار ---------- */
+.dash-feature {
+	width: 100%;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin: 10px 0 0;
+	padding: 13px 14px;
+	border-radius: 16px;
+	border: 1px solid var(--line);
+	background: linear-gradient(135deg, var(--brand-soft), var(--surface) 75%);
+	color: var(--text);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+	box-shadow: 0 6px 18px rgba(15, 118, 110, .10);
+}
+
+.dash-feature:active { transform: scale(.99); }
+
+.dash-feature-ico {
+	width: 44px;
+	height: 44px;
+	border-radius: 14px;
+	display: grid;
+	place-items: center;
+	color: #fff;
+	background: linear-gradient(135deg, var(--brand), var(--brand-2));
+	flex: 0 0 auto;
+	box-shadow: 0 6px 14px rgba(16, 185, 129, .24);
+}
+
+.dash-feature-body {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.dash-feature-body strong { font-size: 14px; }
+
+.dash-feature-body em {
+	font-style: normal;
+	font-size: 11px;
+	color: var(--muted);
+	line-height: 1.6;
+}
+
+.dash-feature-go {
+	color: var(--brand);
+	display: inline-flex;
+	flex: 0 0 auto;
+}
+
+/* ---------- منوی کشویی بخش‌های ارسال و انتشار ---------- */
+.ry-nav { margin-bottom: 12px; }
+
+.ry-nav-toggle {
+	width: 100%;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 10px 12px;
+	border-radius: 14px;
+	border: 1px solid var(--line);
+	background: var(--surface);
+	color: var(--text);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+	box-shadow: 0 4px 14px rgba(15, 23, 42, .05);
+}
+
+.ry-nav-ico {
+	width: 36px;
+	height: 36px;
+	border-radius: 11px;
+	display: grid;
+	place-items: center;
+	background: var(--brand-soft);
+	color: var(--brand);
+	flex: 0 0 auto;
+}
+
+.ry-nav-label {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.ry-nav-label em {
+	font-style: normal;
+	font-size: 10px;
+	color: var(--muted);
+}
+
+.ry-nav-label strong { font-size: 14px; }
+
+.ry-nav-chev {
+	color: var(--muted);
+	display: inline-flex;
+	flex: 0 0 auto;
+	transition: transform .2s ease;
+}
+
+.ry-nav.open .ry-nav-toggle .ry-nav-chev { transform: rotate(180deg); }
+
+.ry-nav-panel {
+	margin-top: 8px;
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 6px;
+	padding: 8px;
+	border-radius: 14px;
+	border: 1px solid var(--line);
+	background: var(--surface);
+}
+
+.ry-nav-panel[hidden] { display: none; }
+
+.ry-nav-item {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px;
+	border-radius: 11px;
+	border: 1px solid transparent;
+	background: var(--surface-2);
+	color: var(--text);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+	min-width: 0;
+}
+
+.ry-nav-item .ry-nav-ico {
+	width: 30px;
+	height: 30px;
+	border-radius: 9px;
+}
+
+.ry-nav-item .ry-nav-label strong { font-size: 12px; }
+
+.ry-nav-item .ry-nav-label em {
+	font-size: 9.5px;
+	line-height: 1.45;
+}
+
+.ry-nav-item.active {
+	border-color: var(--brand);
+	background: var(--brand-soft);
+}
+
+.ry-nav-dot {
+	color: var(--brand);
+	display: inline-flex;
+	flex: 0 0 auto;
+}
+
+@media (max-width: 360px) {
+	.ry-nav-panel { grid-template-columns: 1fr; }
+
+	.fold-head { padding: 12px; }
+
+	.fold-body { padding: 0 12px 12px; }
+
+	.fold-card > .list,
+	.fold-card > .section-grid { margin: 0 8px 8px; }
+}
+
+/* ---------- ریزه‌کاری‌های صفحه خانه ---------- */
+.timeline-title {
+	display: flex;
+	align-items: flex-start;
+	gap: 7px;
+}
+
+.timeline-ico {
+	color: var(--brand);
+	display: inline-flex;
+	margin-top: 1px;
+	flex: 0 0 auto;
+}
+
+.menu-arrow {
+	display: inline-flex;
+	flex: 0 0 auto;
+	opacity: .7;
+}
+
+html[data-theme="dark"] .dash-feature {
+	background: linear-gradient(135deg, var(--brand-soft), var(--surface) 75%);
+	box-shadow: none;
+}
+
+@media (prefers-color-scheme: dark) {
+	.dash-feature {
+		background: linear-gradient(135deg, var(--brand-soft), var(--surface) 75%);
+		box-shadow: none;
+	}
+
+	.drawer { box-shadow: -12px 0 32px rgba(0, 0, 0, .55); }
+}
+
+html[data-theme="dark"] .drawer {
+	box-shadow: -12px 0 32px rgba(0, 0, 0, .55);
+}

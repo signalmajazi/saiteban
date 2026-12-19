@@ -13,14 +13,14 @@
 	};
 
 	var tabs = [
-		{ key: 'home', label: 'پیشخوان' },
-		{ key: 'platforms', label: 'پلتفرم‌ها' },
-		{ key: 'general', label: 'تنظیمات' },
-		{ key: 'template', label: 'قالب' },
-		{ key: 'bot', label: 'ربات' },
-		{ key: 'send', label: 'ارسال' },
-		{ key: 'stats', label: 'آمار' },
-		{ key: 'logs', label: 'گزارش‌ها' }
+		{ key: 'home', label: 'پیشخوان', sub: 'نمای کلی وضعیت ارسال', icon: 'home' },
+		{ key: 'platforms', label: 'پلتفرم‌های ارسال', sub: 'فعال‌سازی، توکن و کانال‌ها', icon: 'send' },
+		{ key: 'general', label: 'تنظیمات عمومی', sub: 'نوع سایت و گزینه‌های کلی', icon: 'sliders' },
+		{ key: 'template', label: 'قالب پیام', sub: 'متن، برچسب‌ها و پیش‌نمایش', icon: 'palette' },
+		{ key: 'bot', label: 'ربات پیام‌رسان', sub: 'کاربران مجاز، وب‌هوک و پاسخ‌ها', icon: 'bot' },
+		{ key: 'send', label: 'ارسال مطلب', sub: 'جست‌وجو و ارسال فوری یا زمان‌بندی‌شده', icon: 'bolt' },
+		{ key: 'stats', label: 'آمار ارسال', sub: 'موفق و ناموفق به تفکیک پلتفرم', icon: 'chart' },
+		{ key: 'logs', label: 'گزارش‌ها', sub: 'رویدادها و خطاهای ارسال', icon: 'file' }
 	];
 
 	function canManage() {
@@ -48,11 +48,29 @@
 		App.go('resanyar');
 	}
 
+	function currentTab() {
+		return tabs.filter(function (item) {
+			return item.key === state.tab;
+		})[0] || tabs[0];
+	}
+
 	function tabSeg() {
-		return '<div class="seg" id="ry-tabs">' + tabs.map(function (item) {
-			return '<button type="button" class="' + (state.tab === item.key ? 'active' : '') + '" data-ry-tab="' + item.key + '">' +
-				UI.esc(item.label) + '</button>';
-		}).join('') + '</div>';
+		var current = currentTab();
+
+		return '<div class="ry-nav" id="ry-tabs">' +
+			'<button type="button" class="ry-nav-toggle" data-ry-nav-toggle aria-expanded="false">' +
+			'<span class="ry-nav-ico">' + Icons.svg(current.icon, 19) + '</span>' +
+			'<span class="ry-nav-label"><em>بخش فعلی</em><strong>' + UI.esc(current.label) + '</strong></span>' +
+			'<span class="ry-nav-chev">' + Icons.svg('chevron', 18) + '</span>' +
+			'</button>' +
+			'<div class="ry-nav-panel" hidden>' + tabs.map(function (item) {
+				return '<button type="button" class="ry-nav-item' + (item.key === current.key ? ' active' : '') + '" data-ry-tab="' + item.key + '">' +
+					'<span class="ry-nav-ico">' + Icons.svg(item.icon, 18) + '</span>' +
+					'<span class="ry-nav-label"><strong>' + UI.esc(item.label) + '</strong><em>' + UI.esc(item.sub) + '</em></span>' +
+					(item.key === current.key ? '<span class="ry-nav-dot">' + Icons.svg('check', 16) + '</span>' : '') +
+					'</button>';
+			}).join('') + '</div>' +
+			'</div>';
 	}
 
 	function statePill(key, label) {
@@ -143,7 +161,7 @@
 						statePill(row.status, row.status === 'success' ? 'موفق' : 'ناموفق') +
 						'</div>';
 				}).join('') + '</div>'
-				: UI.empty('📭', 'هنوز ارسالی ثبت نشده است.')) +
+				: UI.empty(Icons.svg('send', 30), 'هنوز ارسالی ثبت نشده است.')) +
 			'</div>' +
 
 			'<div class="card">' +
@@ -159,7 +177,7 @@
 						levelPill(row.level, row.level_label) +
 						'</div>';
 				}).join('') + '</div>'
-				: UI.empty('📝', 'گزارشی ثبت نشده است.')) +
+				: UI.empty(Icons.svg('file', 30), 'گزارشی ثبت نشده است.')) +
 			'</div>';
 
 		return { html: html, mount: function () {} };
@@ -175,11 +193,16 @@
 			'</div>';
 	}
 
-	function platformCard(row) {
+	function platformCard(row, open) {
 		var isHook = !!row.is_webhook;
 		var html =
-			'<div class="card" data-ry-platform="' + UI.esc(row.key) + '">' +
-			'<div class="card-title">' + Icons.svg(isHook ? 'link' : 'send', 17) + ' ' + UI.esc(row.name) + '</div>' +
+			'<details class="card fold-card ry-platform-fold" data-ry-platform="' + UI.esc(row.key) + '"' + (open ? ' open' : '') + '>' +
+			'<summary class="fold-head">' +
+			'<span class="fold-title">' + Icons.svg(isHook ? 'link' : 'send', 17) + ' ' + UI.esc(row.name) +
+			'<span class="pill ' + (row.enabled ? 'ok' : '') + '">' + (row.enabled ? 'فعال' : 'غیرفعال') + '</span></span>' +
+			'<span class="fold-chev">' + Icons.svg('chevron', 18) + '</span>' +
+			'</summary>' +
+			'<div class="fold-body">' +
 			(row.hint ? '<p class="tiny muted" style="margin-bottom:8px">' + UI.esc(row.hint) + '</p>' : '') +
 			'<label class="switch-row"><input type="checkbox" data-ry-pf="enabled"' + (row.enabled ? ' checked' : '') + adminDisabled() + ' />' +
 			'<span>فعال‌سازی ' + UI.esc(row.name) + '</span></label>' +
@@ -214,7 +237,8 @@
 
 			'<button type="button" class="btn btn-sm btn-block" data-ry-test="' + UI.esc(row.key) + '" style="margin-top:8px"' + adminDisabled() + '>' +
 			Icons.svg('pulse', 15) + ' تست اتصال</button>' +
-			'</div>';
+			'</div>' +
+			'</details>';
 
 		return html;
 	}
@@ -256,7 +280,9 @@
 			'<div class="row" style="gap:8px;margin-bottom:10px">' +
 			'<button type="button" class="btn btn-sm" id="ry-test-all"' + adminDisabled() + '>' + Icons.svg('pulse', 15) + ' تست اتصال همه</button>' +
 			'</div>' +
-			platforms.map(platformCard).join('') +
+			platforms.map(function (row, index) {
+				return platformCard(row, index === 0);
+			}).join('') +
 			(canManage()
 				? '<button type="button" class="btn btn-primary btn-block" id="ry-save-platforms">' + Icons.svg('check', 17) + ' ذخیره پلتفرم‌ها</button>'
 				: '');
@@ -792,7 +818,7 @@
 							Icons.svg('send', 16) +
 							'</div>';
 					}).join('') + '</div>'
-					: UI.empty('🔍', 'مطلبی پیدا نشد.');
+					: UI.empty(Icons.svg('search', 30), 'مطلبی پیدا نشد.');
 			} else {
 				html += '<p class="tiny muted">نام مطلب را جست‌وجو کنید و سپس پلتفرم‌ها و زمان ارسال را انتخاب کنید.</p>';
 			}
@@ -936,7 +962,7 @@
 						statePill(row.status, row.status === 'success' ? 'موفق' : 'ناموفق') +
 						'</div>';
 				}).join('') + '</div>'
-				: UI.empty('📊', 'آماری با این فیلترها ثبت نشده است.')) +
+				: UI.empty(Icons.svg('chart', 30), 'آماری با این فیلترها ثبت نشده است.')) +
 
 			((data.pages || 1) > 1
 				? '<div class="row" style="gap:8px;margin-top:10px">' +
@@ -1017,7 +1043,7 @@
 						levelPill(row.level, row.level_label) +
 						'</div>';
 				}).join('') + '</div>'
-				: UI.empty('📝', 'گزارشی ثبت نشده است.')) +
+				: UI.empty(Icons.svg('file', 30), 'گزارشی ثبت نشده است.')) +
 			(canManage()
 				? '<button type="button" class="btn btn-sm btn-danger btn-block" id="ry-clear-logs" style="margin-top:10px">' + Icons.svg('trash', 15) + ' پاک‌کردن گزارش‌ها</button>'
 				: '');
@@ -1048,7 +1074,7 @@
 
 	App.register('resanyar', async function () {
 		if (!App.module('resanyar')) {
-			return { html: UI.empty('📨', 'بخش ارسال و انتشار خاموش است.'), title: 'ارسال و انتشار' };
+			return { html: UI.empty(Icons.svg('send', 30), 'بخش ارسال و انتشار خاموش است.'), title: 'ارسال و انتشار' };
 		}
 
 		var page;
@@ -1091,6 +1117,23 @@
 	});
 
 	function bindTabs(root) {
+		var nav = root.querySelector('#ry-tabs');
+		var toggle = root.querySelector('[data-ry-nav-toggle]');
+
+		if (nav && toggle) {
+			toggle.addEventListener('click', function () {
+				var panel = nav.querySelector('.ry-nav-panel');
+				var open = !nav.classList.contains('open');
+
+				nav.classList.toggle('open', open);
+				toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+
+				if (panel) {
+					panel.hidden = !open;
+				}
+			});
+		}
+
 		root.querySelectorAll('[data-ry-tab]').forEach(function (btn) {
 			btn.addEventListener('click', function () {
 				state.tab = btn.getAttribute('data-ry-tab');

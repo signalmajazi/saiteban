@@ -4,56 +4,75 @@
 
 	/* ---------- منوی بیشتر ---------- */
 
+	function menuItemHtml(item) {
+		return '<div class="list-item" data-nav="' + item.path + '">' +
+			'<span class="menu-ico">' + Icons.svg(item.icon, 20) + '</span>' +
+			'<div class="main"><div class="title">' + UI.esc(item.title) + '</div>' +
+			'<div class="meta">' + UI.esc(item.sub) + '</div></div>' +
+			'<span class="muted menu-arrow">' + Icons.svg('back', 15) + '</span>' +
+			'</div>';
+	}
+
+	function menuGroupHtml(title, icon, items) {
+		if (!items.length) {
+			return '';
+		}
+
+		return '<details class="card fold-card menu-group">' +
+			'<summary class="fold-head"><span class="fold-title">' + Icons.svg(icon, 17) + ' ' + UI.esc(title) +
+			'<span class="fold-count">' + UI.num(items.length) + '</span></span>' +
+			'<span class="fold-chev">' + Icons.svg('chevron', 18) + '</span></summary>' +
+			'<div class="list">' + items.map(menuItemHtml).join('') + '</div>' +
+			'</details>';
+	}
+
 	App.register('more', async function () {
 		var modules = (App.session && App.session.modules) || {};
 		var user = (App.session && App.session.user) || {};
 		var site = (App.session && App.session.site) || {};
 
-		var links = [];
+		var storeLinks = [];
+		var contentLinks = [];
+		var manageLinks = [];
+		var appLinks = [];
 
 		if (modules.woo) {
-			links.push({ path: 'products', icon: 'box', title: 'محصولات', sub: 'ساخت و ویرایش کامل، قیمت، موجودی' });
-			links.push({ path: 'coupons', icon: 'tag', title: 'کوپن‌های تخفیف', sub: 'ساخت، محدودیت و انقضا' });
-			links.push({ path: 'customers', icon: 'users', title: 'مشتریان فروشگاه', sub: 'سفارش‌ها و مجموع خرید' });
-			links.push({ path: 'reviews', icon: 'comment', title: 'دیدگاه‌های محصول', sub: 'تأیید، پاسخ و حذف' });
-			links.push({ path: 'woo-reports', icon: 'chart', title: 'گزارش فروش', sub: 'نمودار روزانه و پرفروش‌ها' });
-			links.push({ path: 'woo-settings', icon: 'gear', title: 'تنظیمات فروشگاه', sub: 'واحد پول، ارسال، مالیات' });
+			storeLinks.push({ path: 'products', icon: 'box', title: 'محصولات', sub: 'ساخت و ویرایش کامل، قیمت، موجودی' });
+			storeLinks.push({ path: 'coupons', icon: 'tag', title: 'کوپن‌های تخفیف', sub: 'ساخت، محدودیت و انقضا' });
+			storeLinks.push({ path: 'customers', icon: 'users', title: 'مشتریان فروشگاه', sub: 'سفارش‌ها و مجموع خرید' });
+			storeLinks.push({ path: 'reviews', icon: 'comment', title: 'دیدگاه‌های محصول', sub: 'تأیید، پاسخ و حذف' });
+			storeLinks.push({ path: 'woo-reports', icon: 'chart', title: 'گزارش فروش', sub: 'نمودار روزانه و پرفروش‌ها' });
+			storeLinks.push({ path: 'woo-settings', icon: 'gear', title: 'تنظیمات فروشگاه', sub: 'واحد پول، ارسال، مالیات' });
 		}
 		if (modules.media) {
-			links.push({ path: 'media', icon: 'image', title: 'رسانه', sub: 'آپلود و مدیریت فایل' });
+			contentLinks.push({ path: 'media', icon: 'image', title: 'رسانه', sub: 'آپلود و مدیریت فایل' });
 		}
 		if (modules.content) {
-			links.push({ path: 'terms', icon: 'tag', title: 'طبقه‌بندی‌ها', sub: 'دسته، برچسب، ژانر و هر تاکسونومی' });
+			contentLinks.push({ path: 'terms', icon: 'tag', title: 'طبقه‌بندی‌ها', sub: 'دسته، برچسب، ژانر و هر تاکسونومی' });
 		}
 		if (modules.comments) {
-			links.push({ path: 'comments', icon: 'comment', title: 'دیدگاه‌ها', sub: 'تأیید و پاسخ' });
+			contentLinks.push({ path: 'comments', icon: 'comment', title: 'دیدگاه‌ها', sub: 'تأیید و پاسخ' });
 		}
 		if (modules.health) {
-			links.push({ path: 'health', icon: 'pulse', title: 'سلامت و امنیت', sub: 'بروزرسانی، کش، ورودها' });
+			manageLinks.push({ path: 'health', icon: 'pulse', title: 'سلامت و امنیت', sub: 'بروزرسانی، کش، ورودها' });
 		}
 		if (modules.users) {
-			links.push({ path: 'users', icon: 'users', title: 'کاربران', sub: 'نقش‌ها و رمز عبور' });
+			manageLinks.push({ path: 'users', icon: 'users', title: 'کاربران', sub: 'نقش‌ها و رمز عبور' });
 		}
 		if (modules.plugins) {
-			links.push({ path: 'plugins', icon: 'puzzle', title: 'افزونه‌ها', sub: 'نصب، فعال/غیرفعال و حذف' });
-		}
-		if (modules.resanyar) {
-			links.push({ path: 'resanyar', icon: 'send', title: 'ارسال و انتشار', sub: 'پلتفرم‌ها، قالب، ربات، ارسال، آمار و گزارش' });
+			manageLinks.push({ path: 'plugins', icon: 'puzzle', title: 'افزونه‌ها', sub: 'نصب، فعال/غیرفعال و حذف' });
 		}
 		if (modules.site) {
-			links.push({ path: 'site', icon: 'globe', title: 'سایت و قالب', sub: 'نمای کلی، قالب، تنظیمات، لاگ' });
-			links.push({ path: 'themes', icon: 'image', title: 'قالب‌ها', sub: 'فعال‌سازی و سفارشی‌سازی' });
-			links.push({ path: 'menus', icon: 'list', title: 'منوها', sub: 'آیتم‌های منوی سایت' });
-			links.push({ path: 'widgets', icon: 'grid', title: 'ویجت‌ها', sub: 'نواحی قالب و ویجت‌ها' });
-			links.push({ path: 'logs', icon: 'file', title: 'لاگ خطا', sub: 'خطاهای ثبت‌شده سایت' });
+			manageLinks.push({ path: 'site', icon: 'globe', title: 'سایت و قالب', sub: 'نمای کلی، قالب، تنظیمات، لاگ' });
+			manageLinks.push({ path: 'themes', icon: 'palette', title: 'قالب‌ها', sub: 'فعال‌سازی و سفارشی‌سازی' });
+			manageLinks.push({ path: 'menus', icon: 'list', title: 'منوها', sub: 'آیتم‌های منوی سایت' });
+			manageLinks.push({ path: 'widgets', icon: 'grid', title: 'ویجت‌ها', sub: 'نواحی قالب و ویجت‌ها' });
+			manageLinks.push({ path: 'site-settings', icon: 'sliders', title: 'تنظیمات سایت', sub: 'عنوان، نمایش محتوا، دیدگاه، عضویت' });
+			manageLinks.push({ path: 'logs', icon: 'file', title: 'لاگ خطا', sub: 'خطاهای ثبت‌شده سایت' });
 		}
 
-		if (modules.site) {
-			links.push({ path: 'site-settings', icon: 'gear', title: 'تنظیمات سایت', sub: 'عنوان، نمایش محتوا، دیدگاه، عضویت' });
-		}
-
-		links.push({ path: 'settings', icon: 'sparkle', title: 'تنظیمات اپ', sub: 'ظاهر، بخش‌ها، تلگرام و اعلان‌ها' });
-		links.push({ path: 'about', icon: 'shield', title: 'درباره', sub: 'نسخه، سایت متصل و امکانات' });
+		appLinks.push({ path: 'settings', icon: 'sparkle', title: 'تنظیمات اپ', sub: 'ظاهر، بخش‌ها، تلگرام و اعلان‌ها' });
+		appLinks.push({ path: 'about', icon: 'shield', title: 'درباره', sub: 'نسخه، سایت متصل و امکانات' });
 
 		var html =
 			'<div class="card">' +
@@ -67,9 +86,27 @@
 			'</div>' +
 			'</div>' +
 
+			// کارت برجستهٔ ارسال و انتشار در بالای منوی بیشتر.
+			(modules.resanyar
+				? '<button class="dash-feature" data-nav="resanyar">' +
+					'<span class="dash-feature-ico">' + Icons.svg('send', 22) + '</span>' +
+					'<span class="dash-feature-body"><strong>ارسال و انتشار</strong>' +
+					'<em>پلتفرم‌ها، قالب پیام، ربات، ارسال، آمار و گزارش‌ها</em></span>' +
+					'<span class="dash-feature-go">' + Icons.svg('back', 18) + '</span>' +
+					'</button>'
+				: '') +
+
+			menuGroupHtml('فروشگاه', 'cart', storeLinks) +
+			menuGroupHtml('محتوا و رسانه', 'pen', contentLinks) +
+			menuGroupHtml('مدیریت سایت', 'sliders', manageLinks) +
+			menuGroupHtml('برنامه', 'sparkle', appLinks) +
+
 			// پیشخوان وردپرس در صفحه خانه است؛ این‌جا تکرار نمی‌شود.
-			'<div class="card security-card">' +
-			'<div class="card-title">' + Icons.svg('shield', 18) + ' امنیت اپ</div>' +
+			'<details class="card fold-card security-card">' +
+			'<summary class="fold-head"><span class="fold-title">' + Icons.svg('shield', 18) + ' امنیت اپ' +
+			'<span class="pill ' + (Store.hasLock() ? 'ok' : 'warn') + '">' + (Store.hasLock() ? 'قفل فعال' : 'قفل خاموش') + '</span></span>' +
+			'<span class="fold-chev">' + Icons.svg('chevron', 18) + '</span></summary>' +
+			'<div class="fold-body">' +
 			'<div class="security-row">' +
 			'<span class="security-ico">' + Icons.svg('lock', 18) + '</span>' +
 			'<div style="flex:1;min-width:0">' +
@@ -87,15 +124,7 @@
 			'</div>' +
 			'<div class="tiny muted" style="margin-top:8px">جلسه این گوشی با کلید اختصاصی و امضای هر درخواست محافظت می‌شود؛ رمز وردپرس جایی ذخیره نمی‌شود.</div>' +
 			'</div>' +
-
-			'<div class="list">' + links.map(function (item) {
-				return '<div class="list-item" data-nav="' + item.path + '">' +
-					'<span class="menu-ico">' + Icons.svg(item.icon, 20) + '</span>' +
-					'<div class="main"><div class="title">' + UI.esc(item.title) + '</div>' +
-					'<div class="meta">' + UI.esc(item.sub) + '</div></div>' +
-					'<span class="muted">›</span>' +
-					'</div>';
-			}).join('') + '</div>' +
+			'</details>' +
 
 			'<div class="card" style="margin-top:12px">' +
 			'<div class="card-title">سایت‌های این اپ<span class="link" id="add-site">+ افزودن</span></div>' +
