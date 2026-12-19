@@ -37,6 +37,9 @@
 		if (modules.plugins) {
 			links.push({ path: 'plugins', icon: 'puzzle', title: 'افزونه‌ها', sub: 'نصب، فعال/غیرفعال و حذف' });
 		}
+		if (modules.resanyar) {
+			links.push({ path: 'resanyar', icon: 'send', title: 'رسانیار', sub: 'پلتفرم‌ها، قالب، ربات، ارسال، آمار و گزارش' });
+		}
 		if (modules.site) {
 			links.push({ path: 'site', icon: 'globe', title: 'سایت و قالب', sub: 'نمای کلی، قالب، تنظیمات، لاگ' });
 			links.push({ path: 'themes', icon: 'image', title: 'قالب‌ها', sub: 'فعال‌سازی و سفارشی‌سازی' });
@@ -850,7 +853,8 @@
 			users: 'کاربران',
 			woo: 'ووکامرس',
 			plugins: 'افزونه‌ها',
-			site: 'سایت و قالب'
+			site: 'سایت و قالب',
+			resanyar: 'رسانیار'
 		};
 
 		var events = config.events;

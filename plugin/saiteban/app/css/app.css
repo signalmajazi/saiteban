@@ -3535,3 +3535,12 @@ iframe {
 	max-width: 100%;
 	min-width: 0;
 }
+
+/* ---------- رسانیار ---------- */
+[data-ry-channel] .input { min-width: 0; }
+[data-ry-channel] .input[data-ry-chat] { flex: 1.5; }
+[data-ry-channel] .input[data-ry-chlabel] { flex: 1; }
+[data-ry-channel] .btn { flex: 0 0 auto; padding: 8px 10px; }
+#resanyar-editor-host .list-item { gap: 8px; }
+#resanyar-editor-host .list-item label { cursor: pointer; }
+#resanyar-editor-host .list-item input[type="checkbox"] { width: 18px; height: 18px; flex: 0 0 auto; }

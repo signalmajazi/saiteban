@@ -502,6 +502,9 @@
 					Icons.svg('clock', 15) + ' نسخه‌های قبلی</button>') +
 			'</div>' +
 
+			// کارت رسانیار برای ارسال مطلب به شبکه‌ها و زمان‌بندی (بعد از ذخیره).
+			'<div id="resanyar-editor-host"></div>' +
+
 			'<div class="card">' +
 			'<div class="card-title">' + Icons.svg('image', 18) + ' تصویر شاخص</div>' +
 			'<div class="featured-row">' +
@@ -2299,6 +2302,12 @@
 				}
 
 				updateStats();
+
+				// کارت رسانیار فقط برای مطلب ذخیره‌شده و وقتی ماژول روشن است.
+				var resanyarHost = root.querySelector('#resanyar-editor-host');
+				if (resanyarHost && !isNew && (id || post.id) && typeof App.resanyarEditor === 'function') {
+					App.resanyarEditor(resanyarHost, id || post.id, post.type);
+				}
 			}
 		};
 	}

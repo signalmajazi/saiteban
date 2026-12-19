@@ -54,7 +54,7 @@ const routes = {
 		site: { name: 'سایت نمونه', url: BASE, wp_version: '6.7', plugin_version: '2.5.0', base: BASE },
 		device: { scope: 'admin', name: 'گوشی' },
 		user: { name: 'مدیر', email: 'a@b.c', can: { admin: true } },
-		modules: { content: 1, media: 1, comments: 1, health: 1, users: 1, plugins: 1, site: 1 },
+		modules: { content: 1, media: 1, comments: 1, health: 1, users: 1, plugins: 1, site: 1, resanyar: 1 },
 		counts: { posts: 12, pages: 3, comments: 4, media: 8, users: 2, products: 0, drafts: 1, comments_pending: 2 },
 		license: {},
 		profile: { kind: 'video' }
@@ -123,6 +123,45 @@ const routes = {
 		}],
 		locations: [{ slug: 'primary', label: 'منوی اصلی قالب', menu_id: 3 }]
 	},
+	'/resanyar': {
+		enabled_platforms: 1, total_platforms: 2, channels: 2,
+		stats: { success: 5, error: 1 }, bot_enabled: true, bot_platform: 'telegram',
+		platforms: [
+			{ key: 'eitaa', name: 'ایتا', monogram: 'ای', enabled: true, channels: 2 },
+			{ key: 'bale', name: 'بله', monogram: 'بل', enabled: false, channels: 0 }
+		],
+		recent: [{ id: 1, post_id: 5, post_title: 'خبر تازه', platform: 'eitaa', platform_name: 'ایتا', status: 'success', message: 'ارسال شد', time: '2026-12-19 10:00' }],
+		logs: [{ time: 1, time_label: '2026-12-19 10:00', level: 'info', level_label: 'اطلاع', platform: 'eitaa', platform_name: 'ایتا', message: 'ارسال موفق' }]
+	},
+	'/resanyar/settings': {
+		general: { post_types: ['post'], send_on_update: 0, footer_text: '', website_url: BASE, link_format: 'site_id', send_image: 1, bold_title: 1, max_description: 1200, debug_mode: 0, retry_enabled: 1, retry_max: 3, notify_errors: 1 },
+		site_type: 'news', detected: 'news',
+		templates: { news: '{title}\n\n{description}' },
+		labels: { news: { title: 'عنوان' } },
+		emoji: { title: '📰' },
+		fields: { title: { source: 'auto', meta_key: '' }, description: { source: 'auto', meta_key: '' }, image: { source: 'auto', meta_key: '' } },
+		platforms: [
+			{ key: 'eitaa', name: 'ایتا', monogram: 'ای', hint: '', enabled: true, has_token: true, token_hint: 'abc123…', token_label: 'توکن ربات', chat_id: '-100', channels: [{ chat_id: '-100', label: 'کانال خبر' }], delay: 30, disable_ssl: false, is_webhook: false },
+			{ key: 'webhook', name: 'وب‌هوک', monogram: 'WH', hint: '', enabled: false, has_token: false, token_hint: '', token_label: 'کلید امضای درخواست (HMAC-SHA256)', chat_id: '', channels: [], delay: 30, disable_ssl: false, is_webhook: true, url: '' }
+		],
+		bot: { enabled: true, platform: 'telegram', allowed_users: '111', allowed_chats: '', has_secret: true, webhook_url: BASE + '/?resanyar_bot=1&secret=••••', publish_enabled: true, publish_post_type: 'post', publish_taxonomy: '', publish_status: 'draft', publish_categories: 12, comments_enabled: false, comments_mode: 'buttons', comments_status: 'all', author: 0, commands: [], post_types: [{ slug: 'post', label: 'نوشته‌ها' }], taxonomies: [{ slug: 'category', label: 'دسته‌ها' }], authors: [{ id: 1, name: 'مدیر' }] },
+		meta: {
+			post_types: [{ slug: 'post', label: 'نوشته‌ها' }],
+			taxonomies: [{ slug: 'category', label: 'دسته‌ها' }],
+			site_types: [{ key: 'news', label: 'خبری', description: 'سایت خبری', default: '{title}' }],
+			placeholders: [{ token: '{title}', label: 'عنوان' }, { token: '{description}', label: 'توضیحات' }],
+			emoji_items: [{ key: 'title', label: 'عنوان', default: '📰' }],
+			emoji_groups: [],
+			label_items: [{ key: 'title', label: 'عنوان' }],
+			label_suggestions: { news: { title: 'عنوان' } },
+			bot_platforms: [{ key: 'telegram', label: 'تلگرام' }, { key: 'bale', label: 'بله' }],
+			platform_names: { eitaa: 'ایتا', webhook: 'وب‌هوک' },
+			version: '1.8.2', platform_keys: ['eitaa', 'telegram', 'bale', 'webhook']
+		}
+	},
+	'/resanyar/stats': { items: [], total: 0, pages: 1, page: 1, totals: { success: 5, error: 1 }, summary: [], platforms: { eitaa: 'ایتا' } },
+	'/resanyar/logs': { items: [], total: 0 },
+	'/resanyar/posts': { items: [{ id: 5, title: 'خبر تازه', date: '2026-12-19' }] },
 	'/widgets': {
 		can_edit: true,
 		types: [{ slug: 'text', label: 'متن / HTML' }, { slug: 'search', label: 'جست‌وجو' }],
@@ -154,6 +193,17 @@ function payloadFor(url) {
 
 	if (routes[route]) {
 		return routes[route];
+	}
+
+	if (/^\/resanyar\/posts\/\d+$/.test(route)) {
+		return {
+			id: 5, title: 'خبر تازه', date: '2026-12-19', status: 'publish', is_published: true, supports: true,
+			platforms: [
+				{ key: 'eitaa', name: 'ایتا', monogram: 'ای', enabled: true, active: true, state: 'sent', label: 'ارسال شده', note: 'دیروز' },
+				{ key: 'bale', name: 'بله', monogram: 'بل', enabled: false, active: false, state: 'disabled', label: 'غیرفعال', note: '' }
+			],
+			can_send: true, schedule_at: '', schedule_ts: 0
+		};
 	}
 
 	if (/^\/posts\/\d+$/.test(route)) {
@@ -207,7 +257,7 @@ window.scrollTo = () => {};
 
 const scripts = [
 	'icons.js', 'store.js', 'ui.js', 'image-editor.js', 'api.js', 'qr.js', 'lock.js', 'app.js',
-	'views-sale.js', 'views-store.js', 'editor.js', 'views-content.js', 'views-system.js', 'views-site.js'
+	'views-sale.js', 'views-store.js', 'editor.js', 'views-content.js', 'views-system.js', 'views-site.js', 'views-resanyar.js'
 ];
 
 window.localStorage.setItem('sb.store.v2', JSON.stringify({
@@ -520,6 +570,62 @@ function check(label, condition) {
 		await wait(250);
 		check('بعد از برگشت به صفحه قبل برگشتیم', !!app.querySelector('#lock-settings'));
 	}
+
+	console.log('رسانیار:');
+	await go('#/more');
+	check('پیوند رسانیار در منوی بیشتر هست', !!app.querySelector('[data-nav="resanyar"]'));
+
+	await go('#/resanyar');
+	check('تب‌های رسانیار آمد', app.querySelectorAll('#ry-tabs [data-ry-tab]').length === 8);
+	check('پیشخوان رسانیار آمار و پلتفرم‌ها را نشان می‌دهد', app.textContent.indexOf('ایتا') > -1 && app.querySelectorAll('.stat-card').length >= 4);
+	check('پیشخوان ربات و آخرین ارسال‌ها را نشان می‌دهد', app.textContent.indexOf('خبر تازه') > -1);
+
+	app.querySelector('[data-ry-tab="platforms"]').dispatchEvent(new window.Event('click', { bubbles: true }));
+	await wait(700);
+	check('کارت پلتفرم ایتا با کانالش آمد', !!app.querySelector('[data-ry-platform="eitaa"]') && !!app.querySelector('[data-ry-chat]'));
+	check('توکن ذخیره‌شده پنهان است و فقط راهنما دارد', app.querySelector('[data-ry-platform="eitaa"] [data-ry-pf="token"]').placeholder.indexOf('abc123') > -1 &&
+		app.querySelector('[data-ry-platform="eitaa"] [data-ry-pf="token"]').value === '');
+	check('دکمه تست اتصال و ذخیره هست', !!app.querySelector('[data-ry-test="eitaa"]') && !!app.querySelector('#ry-save-platforms'));
+
+	app.querySelector('[data-ry-tab="general"]').dispatchEvent(new window.Event('click', { bubbles: true }));
+	await wait(700);
+	check('تنظیمات عمومی رسانیار آمد', !!app.querySelector('#ry-g-footer') && !!app.querySelector('#ry-save-general'));
+
+	app.querySelector('[data-ry-tab="template"]').dispatchEvent(new window.Event('click', { bubbles: true }));
+	await wait(700);
+	check('قالب و جای‌نگهدارها آمدند', !!app.querySelector('#ry-tpl') && !!app.querySelector('[data-ry-token="{title}"]') && !!app.querySelector('#ry-preview'));
+	check('برچسب‌های قالب آمدند', !!app.querySelector('[data-ry-label="title"]'));
+
+	app.querySelector('[data-ry-tab="bot"]').dispatchEvent(new window.Event('click', { bubbles: true }));
+	await wait(700);
+	check('تنظیمات ربات آمد', !!app.querySelector('#ry-b-enabled') && !!app.querySelector('#ry-save-bot'));
+	check('عملیات وب‌هوک ربات هست', !!app.querySelector('[data-ry-bot="set"]') && !!app.querySelector('[data-ry-bot="delete"]'));
+
+	app.querySelector('[data-ry-tab="send"]').dispatchEvent(new window.Event('click', { bubbles: true }));
+	await wait(700);
+	check('جست‌وجوی مطلب برای ارسال آمد', !!app.querySelector('#ry-post-search'));
+	app.querySelector('#ry-post-q').value = 'خبر';
+	app.querySelector('#ry-post-search').dispatchEvent(new window.Event('click', { bubbles: true }));
+	await wait(700);
+	app.querySelector('[data-ry-post="5"]').dispatchEvent(new window.Event('click', { bubbles: true }));
+	await wait(700);
+	check('جزئیات مطلب با پلتفرم‌ها آمد', !!app.querySelector('[data-ry-plat="eitaa"]') && !!app.querySelector('#ry-send-now'));
+	check('زمان‌بندی ارسال آمد', !!app.querySelector('#ry-schedule') && !!app.querySelector('#ry-save-schedule'));
+
+	app.querySelector('[data-ry-tab="stats"]').dispatchEvent(new window.Event('click', { bubbles: true }));
+	await wait(700);
+	check('آمار رسانیار و فیلترها آمدند', !!app.querySelector('[data-ry-stat-platform="eitaa"]') && !!app.querySelector('[data-ry-stat-status="error"]'));
+	check('پاک‌کردن آمار هست', !!app.querySelector('#ry-clear-stats'));
+
+	app.querySelector('[data-ry-tab="logs"]').dispatchEvent(new window.Event('click', { bubbles: true }));
+	await wait(700);
+	check('گزارش‌ها و پاک‌کردنشان آمدند', !!app.querySelector('#ry-clear-logs'));
+
+	console.log('کارت رسانیار در ویرایشگر:');
+	await go('#/content/5');
+	await wait(500);
+	check('کارت رسانیار در ویرایشگر ساخته شد', !!app.querySelector('#resanyar-editor-host [data-ry-ed-plat="eitaa"]'));
+	check('وضعیت ارسال و زمان‌بندی در کارت هست', !!app.querySelector('[data-ry-ed-schedule]') && !!app.querySelector('[data-ry-ed-save]'));
 
 	if (pageErrors.length) {
 		console.log('\nخطاهای صفحه:');

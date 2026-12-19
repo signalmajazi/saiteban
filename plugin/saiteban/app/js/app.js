@@ -233,6 +233,7 @@
 			logs: 'more',
 			settings: 'more',
 			about: 'more',
+			resanyar: 'more',
 			search: 'dashboard'
 		};
 
