@@ -81,7 +81,7 @@ class SB_Config {
 		$modules = $request->get_param( 'modules' );
 		if ( is_array( $modules ) ) {
 			$clean = array();
-			foreach ( array( 'content', 'media', 'comments', 'health', 'users', 'woo', 'plugins', 'site' ) as $key ) {
+			foreach ( array( 'content', 'media', 'comments', 'health', 'users', 'woo', 'plugins', 'site', 'resanyar' ) as $key ) {
 				$clean[ $key ] = ! empty( $modules[ $key ] ) ? 1 : 0;
 			}
 			$update['modules'] = $clean;

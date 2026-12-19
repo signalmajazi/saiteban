@@ -52,6 +52,7 @@ require_once SAITEBAN_DIR . 'includes/class-sb-site-app.php';
 require_once SAITEBAN_DIR . 'includes/class-sb-connect.php';
 require_once SAITEBAN_DIR . 'includes/class-sb-security.php';
 require_once SAITEBAN_DIR . 'includes/class-sb-rest.php';
+require_once SAITEBAN_DIR . 'includes/class-sb-resanyar.php';
 require_once SAITEBAN_DIR . 'includes/class-sb-cors.php';
 require_once SAITEBAN_DIR . 'includes/controllers/class-sb-content.php';
 require_once SAITEBAN_DIR . 'includes/controllers/class-sb-media.php';
@@ -64,6 +65,7 @@ require_once SAITEBAN_DIR . 'includes/controllers/class-sb-site.php';
 require_once SAITEBAN_DIR . 'includes/controllers/class-sb-feed.php';
 require_once SAITEBAN_DIR . 'includes/controllers/class-sb-config.php';
 require_once SAITEBAN_DIR . 'includes/controllers/class-sb-menus.php';
+require_once SAITEBAN_DIR . 'includes/controllers/class-sb-resanyar-rest.php';
 require_once SAITEBAN_DIR . 'admin/class-sb-admin.php';
 
 /**
@@ -82,6 +84,7 @@ function saiteban_boot() {
 		'stats'    => array( 'SB_Stats', 'init' ),
 		'frontend' => array( 'SB_Frontend', 'init' ),
 		'admin'    => array( 'SB_Admin', 'init' ),
+		'resanyar' => array( 'SB_Resanyar', 'init' ),
 	);
 
 	// در «حالت ایمن» بخش‌های عمومی اپ خاموش می‌شوند تا سایت بالا بماند.

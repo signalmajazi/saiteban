@@ -24,6 +24,10 @@ class SB_Install {
 		self::create_tables();
 		SB_Settings::install_defaults();
 
+		if ( class_exists( 'SB_Resanyar' ) ) {
+			SB_Resanyar::activate();
+		}
+
 		if ( ! wp_next_scheduled( self::CRON_HOOK ) ) {
 			wp_schedule_event( time() + 300, 'daily', self::CRON_HOOK );
 		}
@@ -50,6 +54,10 @@ class SB_Install {
 		}
 
 		delete_transient( 'sb_apk_info' );
+
+		if ( class_exists( 'SB_Resanyar' ) ) {
+			SB_Resanyar::deactivate();
+		}
 
 		if ( isset( $GLOBALS['wp_rewrite'] ) && is_object( $GLOBALS['wp_rewrite'] ) ) {
 			flush_rewrite_rules();
@@ -156,6 +164,10 @@ class SB_Install {
 
 		if ( $changed ) {
 			self::queue_rewrite_refresh();
+		}
+
+		if ( class_exists( 'SB_Resanyar' ) ) {
+			SB_Resanyar::maybe_install();
 		}
 
 		if ( ! wp_next_scheduled( self::CRON_HOOK ) ) {

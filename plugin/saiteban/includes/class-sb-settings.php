@@ -32,6 +32,7 @@ class SB_Settings {
 				'woo'      => 1,
 				'plugins'  => 1,
 				'site'     => 1,
+				'resanyar' => 1,
 			),
 			'telegram'           => array(
 				'enabled' => 0,
@@ -223,6 +224,7 @@ class SB_Settings {
 			'woo'      => 'فروشگاه ووکامرس',
 			'plugins'  => 'افزونه‌ها',
 			'site'     => 'سایت و قالب',
+			'resanyar' => 'رسانیار',
 		);
 
 		foreach ( $labels as $key => $label ) {
@@ -232,6 +234,11 @@ class SB_Settings {
 			if ( 'woo' === $key && ! class_exists( 'WooCommerce' ) ) {
 				$available = false;
 				$reason    = 'ووکامرس روی این سایت نصب یا فعال نیست.';
+			}
+
+			if ( 'resanyar' === $key && ( ! class_exists( 'SB_Resanyar' ) || ! SB_Resanyar::is_available() ) ) {
+				$available = false;
+				$reason    = 'ماژول رسانیار در این نصب در دسترس نیست.';
 			}
 
 			$out[ $key ] = array(

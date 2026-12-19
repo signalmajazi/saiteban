@@ -234,6 +234,27 @@ class SB_REST {
 			// نسخه اپ اندروید که همین افزونه سرو می‌کند (برای پیشنهاد به‌روزرسانی).
 			array( 'GET', '/app', array( __CLASS__, 'app_info' ), 'read' ),
 
+			// رسانیار: پلتفرم‌ها، قالب، ربات، ارسال، آمار و لاگ.
+			array( 'GET', '/resanyar', array( 'SB_Resanyar_REST', 'index' ), 'read', 'resanyar' ),
+			array( 'GET', '/resanyar/settings', array( 'SB_Resanyar_REST', 'settings' ), 'read', 'resanyar' ),
+			array( 'PUT', '/resanyar/general', array( 'SB_Resanyar_REST', 'save_general' ), 'admin', 'resanyar' ),
+			array( 'PUT', '/resanyar/platforms', array( 'SB_Resanyar_REST', 'save_platforms' ), 'admin', 'resanyar' ),
+			array( 'PUT', '/resanyar/template', array( 'SB_Resanyar_REST', 'save_template' ), 'admin', 'resanyar' ),
+			array( 'PUT', '/resanyar/bot', array( 'SB_Resanyar_REST', 'save_bot' ), 'admin', 'resanyar' ),
+			array( 'POST', '/resanyar/preview', array( 'SB_Resanyar_REST', 'preview' ), 'read', 'resanyar' ),
+			array( 'POST', '/resanyar/test-connection', array( 'SB_Resanyar_REST', 'test_connection' ), 'admin', 'resanyar' ),
+			array( 'POST', '/resanyar/test-send', array( 'SB_Resanyar_REST', 'test_send' ), 'admin', 'resanyar' ),
+			array( 'POST', '/resanyar/send', array( 'SB_Resanyar_REST', 'send' ), 'admin', 'resanyar' ),
+			array( 'GET', '/resanyar/posts', array( 'SB_Resanyar_REST', 'search_posts' ), 'read', 'resanyar' ),
+			array( 'GET', '/resanyar/posts/(?P<id>\d+)', array( 'SB_Resanyar_REST', 'post_detail' ), 'read', 'resanyar' ),
+			array( 'GET', '/resanyar/posts/(?P<id>\d+)/status', array( 'SB_Resanyar_REST', 'post_status' ), 'read', 'resanyar' ),
+			array( 'POST', '/resanyar/posts/(?P<id>\d+)/schedule', array( 'SB_Resanyar_REST', 'post_schedule' ), 'admin', 'resanyar' ),
+			array( 'GET', '/resanyar/stats', array( 'SB_Resanyar_REST', 'stats' ), 'read', 'resanyar' ),
+			array( 'POST', '/resanyar/stats/clear', array( 'SB_Resanyar_REST', 'clear_stats' ), 'admin', 'resanyar' ),
+			array( 'GET', '/resanyar/logs', array( 'SB_Resanyar_REST', 'logs' ), 'read', 'resanyar' ),
+			array( 'POST', '/resanyar/logs/clear', array( 'SB_Resanyar_REST', 'clear_logs' ), 'admin', 'resanyar' ),
+			array( 'POST', '/resanyar/bot/action', array( 'SB_Resanyar_REST', 'bot_action' ), 'admin', 'resanyar' ),
+
 			// آمار محتوا، بازدید و مشخصات نوع سایت.
 			array( 'GET', '/stats', array( __CLASS__, 'stats' ), 'read' ),
 			array( 'GET', '/stats/visits', array( __CLASS__, 'stats_visits' ), 'read' ),
@@ -633,7 +654,7 @@ class SB_REST {
 	 */
 	public static function active_modules() {
 		$out = array();
-		foreach ( array( 'content', 'media', 'comments', 'health', 'users', 'woo', 'plugins', 'site' ) as $module ) {
+		foreach ( array( 'content', 'media', 'comments', 'health', 'users', 'woo', 'plugins', 'site', 'resanyar' ) as $module ) {
 			$out[ $module ] = SB_Settings::module_enabled( $module );
 		}
 		return $out;
