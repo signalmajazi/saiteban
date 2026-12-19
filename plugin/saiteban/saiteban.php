@@ -48,6 +48,7 @@ require_once SAITEBAN_DIR . 'includes/class-sb-auth.php';
 require_once SAITEBAN_DIR . 'includes/class-sb-notifier.php';
 require_once SAITEBAN_DIR . 'includes/class-sb-license.php';
 require_once SAITEBAN_DIR . 'includes/class-sb-app.php';
+require_once SAITEBAN_DIR . 'includes/class-sb-site-app.php';
 require_once SAITEBAN_DIR . 'includes/class-sb-connect.php';
 require_once SAITEBAN_DIR . 'includes/class-sb-security.php';
 require_once SAITEBAN_DIR . 'includes/class-sb-rest.php';
@@ -86,6 +87,7 @@ function saiteban_boot() {
 	// در «حالت ایمن» بخش‌های عمومی اپ خاموش می‌شوند تا سایت بالا بماند.
 	if ( ! SB_Safe::is_safe_mode() ) {
 		$parts['app']     = array( 'SB_App', 'init' );
+		$parts['site_app'] = array( 'SB_Site_App', 'init' );
 		$parts['connect'] = array( 'SB_Connect', 'init' );
 	}
 

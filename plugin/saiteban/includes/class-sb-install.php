@@ -205,6 +205,9 @@ class SB_Install {
 		}
 
 		SB_App::add_rewrite_rules();
+		if ( class_exists( 'SB_Site_App' ) ) {
+			SB_Site_App::add_rewrite_rules();
+		}
 		SB_Connect::rewrite_rules();
 		flush_rewrite_rules( false );
 

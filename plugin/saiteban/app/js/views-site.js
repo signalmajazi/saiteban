@@ -1303,6 +1303,12 @@
 		var data = await API.get('/site/settings');
 		var canEdit = !!data.can_edit;
 		var disabled = canEdit ? '' : ' disabled';
+		var siteApp = { enabled: false };
+		try {
+			siteApp = await API.get('/site/app');
+		} catch (error) {
+			/* اگر در دسترس نبود، کارت با مقدارهای پیش‌فرض می‌آید. */
+		}
 
 		var roleOptions = (data.role_slugs || []).map(function (slug, index) {
 			return '<option value="' + UI.esc(slug) + '"' + (data.default_role === slug ? ' selected' : '') + '>' +
@@ -1323,6 +1329,43 @@
 				UI.esc(item.label) + '</option>';
 		}).join('');
 
+		function pageOptions(selected) {
+			return '<option value="0">— انتخاب کنید —</option>' + (data.pages || []).map(function (page) {
+				return '<option value="' + page.id + '"' + (Number(selected) === Number(page.id) ? ' selected' : '') + '>' + UI.esc(page.title) + '</option>';
+			}).join('');
+		}
+
+		var languageOptions = (data.languages && data.languages.length ? data.languages : [
+			{ value: 'fa_IR', label: 'فارسی' },
+			{ value: '', label: 'انگلیسی (آمریکا)' }
+		]).map(function (item) {
+			var current = data.language === 'fa_IR' ? 'fa_IR' : (data.language || '');
+			return '<option value="' + UI.esc(item.value) + '"' + (current === item.value ? ' selected' : '') + '>' + UI.esc(item.label) + '</option>';
+		}).join('');
+
+		var timezones = [
+			{ value: 'Asia/Tehran', label: 'تهران (ایران)' },
+			{ value: 'Asia/Kabul', label: 'کابل' },
+			{ value: 'Asia/Baghdad', label: 'بغداد' },
+			{ value: 'Asia/Dubai', label: 'دبی' },
+			{ value: 'Asia/Istanbul', label: 'استانبول' },
+			{ value: 'Europe/London', label: 'لندن' },
+			{ value: 'Europe/Berlin', label: 'برلین' },
+			{ value: 'America/New_York', label: 'نیویورک' },
+			{ value: 'UTC', label: 'UTC' }
+		];
+		if (data.timezone_string && !timezones.some(function (item) { return item.value === data.timezone_string; })) {
+			timezones.unshift({ value: data.timezone_string, label: data.timezone_string });
+		}
+		var timezoneOptions = timezones.map(function (item) {
+			return '<option value="' + UI.esc(item.value) + '"' + (data.timezone_string === item.value ? ' selected' : '') + '>' + UI.esc(item.label) + '</option>';
+		}).join('');
+
+		var weekDays = ['یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه', 'شنبه'];
+		var weekOptions = weekDays.map(function (label, index) {
+			return '<option value="' + index + '"' + (Number(data.start_of_week || 0) === index ? ' selected' : '') + '>' + label + '</option>';
+		}).join('');
+
 		var html =
 			'<div class="card">' +
 			'<div class="card-title">' + Icons.svg('globe', 17) + ' هویت سایت</div>' +
@@ -1334,7 +1377,19 @@
 
 			'<div class="card">' +
 			'<div class="card-title">' + Icons.svg('headline', 17) + ' نمایش و نشانی</div>' +
+			'<div class="grid-2">' +
 			'<div class="field"><label>تعداد نوشته در هر صفحه</label><input class="input" id="s-per-page" inputmode="numeric" value="' + UI.num(data.posts_per_page) + '"' + disabled + ' /></div>' +
+			'<div class="field"><label>تعداد نوشته در فید RSS</label><input class="input" id="s-rss-count" inputmode="numeric" value="' + UI.num(data.posts_per_rss || 10) + '"' + disabled + ' /></div>' +
+			'</div>' +
+			'<label class="row-between small" style="padding:8px 0;border-bottom:1px dashed var(--line)">' +
+			'<span>در فید RSS فقط خلاصه نوشته‌ها نمایش داده شود</span>' +
+			'<input type="checkbox" id="s-rss-excerpt"' + (data.rss_use_excerpt ? ' checked' : '') + disabled + ' /></label>' +
+			'<div class="field"><label>صفحه اصلی سایت</label><select class="select" id="s-front-page"' + disabled + '>' +
+			'<option value="0"' + (Number(data.front_page_id || 0) === 0 ? ' selected' : '') + '>آخرین نوشته‌ها</option>' +
+			(data.pages || []).map(function (page) {
+				return '<option value="' + page.id + '"' + (Number(data.front_page_id) === Number(page.id) ? ' selected' : '') + '>برگه: ' + UI.esc(page.title) + '</option>';
+			}).join('') + '</select></div>' +
+			'<div class="field"><label>برگه نوشته‌ها (اختیاری)</label><select class="select" id="s-posts-page"' + disabled + '>' + pageOptions(data.posts_page_id) + '</select></div>' +
 			'<div class="field"><label>ساختار پیوند یکتا</label><select class="select" id="s-permalink" dir="ltr"' + disabled + '>' + permalinkOptions + '</select></div>' +
 			'<div class="grid-2">' +
 			'<div class="field"><label>پیشوند دسته</label><input class="input" id="s-cat-base" dir="ltr" value="' + UI.esc(data.category_base || '') + '" placeholder="category"' + disabled + ' /></div>' +
@@ -1357,6 +1412,15 @@
 				return '<option value="' + UI.esc(item.value) + '"' + (data.default_post_format === item.value ? ' selected' : '') + '>' +
 					UI.esc(item.label) + '</option>';
 			}).join('') + '</select></div>' +
+			'<label class="row-between small" style="padding:8px 0;border-bottom:1px dashed var(--line)">' +
+			'<span>پیوند (Trackback/Pingback) روی نوشته‌های تازه باز باشد</span>' +
+			'<input type="checkbox" id="s-ping-status"' + (data.default_ping_status !== 'closed' ? ' checked' : '') + disabled + ' /></label>' +
+			'<label class="row-between small" style="padding:8px 0;border-bottom:1px dashed var(--line)">' +
+			'<span>اعلان پیوند به نوشته‌های تازه ارسال شود</span>' +
+			'<input type="checkbox" id="s-pingback"' + (Number(data.default_pingback_flag) ? ' checked' : '') + disabled + ' /></label>' +
+			'<label class="row-between small" style="padding:8px 0">' +
+			'<span>شکلک‌ها (ایموجی‌ها) در نوشته‌ها فعال باشد</span>' +
+			'<input type="checkbox" id="s-smilies"' + (Number(data.use_smilies) ? ' checked' : '') + disabled + ' /></label>' +
 			'</div>' +
 
 			'<div class="card">' +
@@ -1370,13 +1434,39 @@
 			'<label class="row-between small" style="padding:8px 0;border-bottom:1px dashed var(--line)">' +
 			'<span>دیدگاه‌ها پیش از انتشار تأیید شوند</span>' +
 			'<input type="checkbox" id="s-comment-mod"' + (Number(data.comment_moderation) ? ' checked' : '') + disabled + ' /></label>' +
-			'<div class="grid-2" style="margin-top:10px">' +
-			'<div class="field"><label>ترتیب دیدگاه‌ها</label><select class="select" id="s-comment-order"' + disabled + '>' +
+			'<label class="row-between small" style="padding:8px 0;border-bottom:1px dashed var(--line)">' +
+			'<span>دیدگاه‌های قبلاً تأییدشده بدون بازبینی دوباره منتشر شوند</span>' +
+			'<input type="checkbox" id="s-comment-whitelist"' + (Number(data.comment_whitelist) ? ' checked' : '') + disabled + ' /></label>' +
+			'<label class="row-between small" style="padding:8px 0;border-bottom:1px dashed var(--line)">' +
+			'<span>نام و ایمیل برای ثبت دیدگاه الزامی باشد</span>' +
+			'<input type="checkbox" id="s-require-name"' + (Number(data.require_name_email) ? ' checked' : '') + disabled + ' /></label>' +
+			'<label class="row-between small" style="padding:8px 0;border-bottom:1px dashed var(--line)">' +
+			'<span>پاسخ‌های تو در تو (نردبانی) برای دیدگاه‌ها</span>' +
+			'<input type="checkbox" id="s-thread"' + (Number(data.thread_comments) ? ' checked' : '') + disabled + ' /></label>' +
+			'<div class="grid-2" style="margin-top:8px">' +
+			'<div class="field"><label>حداکثر عمق پاسخ‌ها</label><input class="input" id="s-thread-depth" inputmode="numeric" value="' + UI.num(data.thread_comments_depth || 5) + '"' + disabled + ' /></div>' +
+			'<div class="field"><label>بستن دیدگاه بعد از (روز)</label><input class="input" id="s-comment-days" inputmode="numeric" value="' + UI.num(data.close_comments_days_old || 0) + '"' + disabled + ' /></div>' +
+			'</div>' +
+			'<label class="row-between small" style="padding:8px 0;border-bottom:1px dashed var(--line)">' +
+			'<span>دیدگاه‌های نوشته‌های قدیمی بسته شوند</span>' +
+			'<input type="checkbox" id="s-close-old"' + (Number(data.close_comments_for_old_posts) ? ' checked' : '') + disabled + ' /></label>' +
+			'<label class="row-between small" style="padding:8px 0;border-bottom:1px dashed var(--line)">' +
+			'<span>دیدگاه‌ها صفحه‌بندی شوند</span>' +
+			'<input type="checkbox" id="s-page-comments"' + (Number(data.page_comments) ? ' checked' : '') + disabled + ' /></label>' +
+			'<div class="grid-2" style="margin-top:8px">' +
+			'<div class="field"><label>تعداد دیدگاه در هر صفحه</label><input class="input" id="s-comments-per-page" inputmode="numeric" value="' + UI.num(data.comments_per_page || 50) + '"' + disabled + ' /></div>' +
+			'<div class="field"><label>صفحه پیش‌فرض</label><select class="select" id="s-def-comments-page"' + disabled + '>' +
+			'<option value="newest"' + (data.default_comments_page !== 'oldest' ? ' selected' : '') + '>جدیدترین</option>' +
+			'<option value="oldest"' + (data.default_comments_page === 'oldest' ? ' selected' : '') + '>قدیمی‌ترین</option>' +
+			'</select></div>' +
+			'</div>' +
+			'<label class="row-between small" style="padding:8px 0;border-bottom:1px dashed var(--line)">' +
+			'<span>تصویر کاربر (آواتار) نمایش داده شود</span>' +
+			'<input type="checkbox" id="s-show-avatars"' + (Number(data.show_avatars) ? ' checked' : '') + disabled + ' /></label>' +
+			'<div class="field" style="margin-top:10px"><label>ترتیب نمایش دیدگاه‌ها</label><select class="select" id="s-comment-order"' + disabled + '>' +
 			'<option value="asc"' + (data.comment_order === 'asc' ? ' selected' : '') + '>قدیم به جدید</option>' +
 			'<option value="desc"' + (data.comment_order === 'desc' ? ' selected' : '') + '>جدید به قدیم</option>' +
 			'</select></div>' +
-			'<div class="field"><label>بستن دیدگاه بعد از (روز)</label><input class="input" id="s-comment-days" inputmode="numeric" value="' + UI.num(data.close_comments_days_old || 0) + '"' + disabled + ' /></div>' +
-			'</div>' +
 			'<label class="row-between small" style="padding:8px 0;border-bottom:1px dashed var(--line)">' +
 			'<span>ثبت‌نام کاربران باز باشد</span>' +
 			'<input type="checkbox" id="s-register"' + (data.users_can_register ? ' checked' : '') + disabled + ' /></label>' +
@@ -1393,14 +1483,59 @@
 			'<div class="field"><label>متوسط (ارتفاع)</label><input class="input" id="s-medium-h" inputmode="numeric" value="' + UI.num(data.medium_size_h || 0) + '"' + disabled + ' /></div>' +
 			'<div class="field"><label>بزرگ (عرض)</label><input class="input" id="s-large-w" inputmode="numeric" value="' + UI.num(data.large_size_w || 0) + '"' + disabled + ' /></div>' +
 			'<div class="field"><label>بزرگ (ارتفاع)</label><input class="input" id="s-large-h" inputmode="numeric" value="' + UI.num(data.large_size_h || 0) + '"' + disabled + ' /></div>' +
+			'<div class="field"><label>متوسط بزرگ (عرض)</label><input class="input" id="s-med-large-w" inputmode="numeric" value="' + UI.num(data.medium_large_size_w || 0) + '"' + disabled + ' /></div>' +
 			'</div>' +
+			'<label class="row-between small" style="padding:8px 0;border-bottom:1px dashed var(--line)">' +
+			'<span>برش تصویر بندانگشتی</span>' +
+			'<input type="checkbox" id="s-thumb-crop"' + (Number(data.thumbnail_crop) ? ' checked' : '') + disabled + ' /></label>' +
+			'<label class="row-between small" style="padding:8px 0">' +
+			'<span>رسانه‌ها در پوشه سال/ماه ذخیره شوند</span>' +
+			'<input type="checkbox" id="s-uploads-folder"' + (Number(data.uploads_use_yearmonth_folders) ? ' checked' : '') + disabled + ' /></label>' +
 			'</div>' +
 
 			'<div class="card">' +
 			'<div class="card-title">' + Icons.svg('clock', 17) + ' زمان و زبان</div>' +
-			'<div class="row-between small"><span class="muted">منطقه زمانی</span><span>' + UI.esc(data.timezone) + '</span></div>' +
-			'<div class="row-between small"><span class="muted">قالب تاریخ</span><span dir="ltr">' + UI.esc(data.date_format) + '</span></div>' +
-			'<div class="row-between small"><span class="muted">زبان</span><span>' + UI.esc(data.language) + '</span></div>' +
+			'<div class="field"><label>زبان سایت</label><select class="select" id="s-language"' + disabled + '>' + languageOptions + '</select></div>' +
+			'<div class="field"><label>منطقه زمانی</label><select class="select" id="s-timezone"' + disabled + '>' + timezoneOptions + '</select></div>' +
+			'<div class="grid-2">' +
+			'<div class="field"><label>قالب تاریخ</label><input class="input" id="s-date-format" dir="ltr" value="' + UI.esc(data.date_format) + '"' + disabled + ' />' +
+			'<span class="tiny muted">مثلاً Y/m/d</span></div>' +
+			'<div class="field"><label>قالب ساعت</label><input class="input" id="s-time-format" dir="ltr" value="' + UI.esc(data.time_format) + '"' + disabled + ' /></div>' +
+			'</div>' +
+			'<div class="field"><label>اول هفته</label><select class="select" id="s-start-week"' + disabled + '>' + weekOptions + '</select></div>' +
+			'<div class="tiny muted">فعلی: ' + UI.esc(data.timezone) + ' • ' + UI.esc(data.language) + '</div>' +
+			'</div>' +
+
+			'<div class="card">' +
+			'<div class="card-title">' + Icons.svg('shield', 17) + ' حریم خصوصی</div>' +
+			'<div class="field"><label>برگه سیاست حریم خصوصی</label><select class="select" id="s-privacy-page"' + disabled + '>' + pageOptions(data.wp_page_for_privacy_policy) + '</select></div>' +
+			'</div>' +
+
+			/* --- تبدیل سایت به اپ نصب‌شدنی روی گوشی --- */
+			'<div class="card">' +
+			'<div class="card-title">' + Icons.svg('box', 17) + ' تبدیل سایت به اپ (نصب روی گوشی)</div>' +
+			'<p class="tiny muted" style="line-height:1.9">با روشن کردن این گزینه، سایت شما روی گوشی مثل یک اپ واقعی نصب می‌شود؛ با آیکون و نام خودش باز می‌شود و تمام‌صفحه نمایش داده می‌شود.</p>' +
+			'<label class="row-between small" style="padding:8px 0;border-bottom:1px dashed var(--line)">' +
+			'<span>سایت به‌صورت اپ نصب‌شدنی باشد</span>' +
+			'<input type="checkbox" id="app-enabled"' + (siteApp.enabled ? ' checked' : '') + disabled + ' /></label>' +
+			'<div class="field"><label>نام اپ</label><input class="input" id="app-name" value="' + UI.esc(siteApp.name || '') + '" placeholder="نام سایت" ' + disabled + ' /></div>' +
+			'<div class="field"><label>نام کوتاه (زیر آیکون)</label><input class="input" id="app-short" value="' + UI.esc(siteApp.short_name || '') + '"' + disabled + ' /></div>' +
+			'<div class="field"><label>آدرس آیکون اپ</label><input class="input" id="app-icon" dir="ltr" value="' + UI.esc(siteApp.icon || '') + '" placeholder="https://…/icon.png"' + disabled + ' />' +
+			'<span class="tiny muted">اگر خالی باشد از آیکون سایت وردپرس استفاده می‌شود.</span></div>' +
+			'<div class="grid-2">' +
+			'<div class="field"><label>رنگ اصلی</label><input class="input" type="color" id="app-theme" value="' + UI.esc(siteApp.theme_color || '#0f172a') + '"' + disabled + ' /></div>' +
+			'<div class="field"><label>رنگ پس‌زمینه</label><input class="input" type="color" id="app-bg" value="' + UI.esc(siteApp.background_color || '#ffffff') + '"' + disabled + ' /></div>' +
+			'</div>' +
+			'<div class="field"><label>حالت نمایش</label><select class="select" id="app-display"' + disabled + '>' +
+			['standalone', 'minimal-ui', 'fullscreen', 'browser'].map(function (value) {
+				var labels = { standalone: 'تمام‌صفحه (بدون نوار مرورگر)', 'minimal-ui': 'کمینه', fullscreen: 'تمام‌صفحه کامل', browser: 'در مرورگر' };
+				return '<option value="' + value + '"' + ((siteApp.display || 'standalone') === value ? ' selected' : '') + '>' + labels[value] + '</option>';
+			}).join('') +
+			'</select></div>' +
+			'<div class="field"><label>آدرسی که اپ باز می‌کند</label><input class="input" id="app-start" dir="ltr" value="' + UI.esc(siteApp.start_url || '') + '" placeholder="' + UI.esc(siteApp.site_url || '') + '"' + disabled + ' />' +
+			'<span class="tiny muted">خالی باشد، صفحه اصلی سایت باز می‌شود.</span></div>' +
+			(canEdit ? '<button class="btn btn-primary btn-block" id="save-site-app">' + Icons.svg('check', 16) + ' ذخیره تنظیمات اپ</button>' : '') +
+			'<div class="tiny muted" style="margin-top:8px;line-height:1.9">پس از ذخیره، آدرس سایت را روی گوشی باز کنید و گزینه «افزودن به صفحه اصلی» یا «نصب اپ» را بزنید: <span dir="ltr">' + UI.esc(data.url) + '</span></div>' +
 			'</div>' +
 
 			(canEdit
@@ -1421,6 +1556,33 @@
 						if (API.site) {
 							App.openUrl(API.site.base + '/wp-admin/options-general.php');
 						}
+					});
+				}
+
+				var saveApp = root.querySelector('#save-site-app');
+				if (saveApp) {
+					saveApp.addEventListener('click', async function () {
+						saveApp.disabled = true;
+						saveApp.innerHTML = '<span class="spin"></span> ذخیره…';
+						try {
+							await API.put('/site/app', {
+								site_app: {
+									enabled: root.querySelector('#app-enabled').checked,
+									name: root.querySelector('#app-name').value.trim(),
+									short_name: root.querySelector('#app-short').value.trim(),
+									icon: root.querySelector('#app-icon').value.trim(),
+									theme_color: root.querySelector('#app-theme').value,
+									background_color: root.querySelector('#app-bg').value,
+									display: root.querySelector('#app-display').value,
+									start_url: root.querySelector('#app-start').value.trim()
+								}
+							});
+							UI.toast('تنظیمات اپ ذخیره شد', 'ok');
+						} catch (error) {
+							UI.toast(error.message, 'err');
+						}
+						saveApp.disabled = false;
+						saveApp.innerHTML = Icons.svg('check', 16) + ' ذخیره تنظیمات اپ';
 					});
 				}
 
@@ -1468,7 +1630,32 @@
 							large_size_w: Number(value('#s-large-w')) || 0,
 							large_size_h: Number(value('#s-large-h')) || 0,
 							default_category: Number(value('#s-def-cat')) || 0,
-							default_post_format: value('#s-def-format')
+							default_post_format: value('#s-def-format'),
+							language: value('#s-language'),
+							timezone_string: value('#s-timezone'),
+							date_format: value('#s-date-format'),
+							time_format: value('#s-time-format'),
+							start_of_week: Number(value('#s-start-week')) || 0,
+							posts_per_rss: Number(value('#s-rss-count')) || 10,
+							rss_use_excerpt: checked('#s-rss-excerpt'),
+							front_page_id: Number(value('#s-front-page')) || 0,
+							posts_page_id: Number(value('#s-posts-page')) || 0,
+							wp_page_for_privacy_policy: Number(value('#s-privacy-page')) || 0,
+							default_ping_status: checked('#s-ping-status') ? 'open' : 'closed',
+							default_pingback_flag: checked('#s-pingback'),
+							use_smilies: checked('#s-smilies'),
+							comment_whitelist: checked('#s-comment-whitelist'),
+							require_name_email: checked('#s-require-name'),
+							thread_comments: checked('#s-thread'),
+							thread_comments_depth: Number(value('#s-thread-depth')) || 5,
+							close_comments_for_old_posts: checked('#s-close-old'),
+							page_comments: checked('#s-page-comments'),
+							comments_per_page: Number(value('#s-comments-per-page')) || 50,
+							default_comments_page: value('#s-def-comments-page'),
+							show_avatars: checked('#s-show-avatars'),
+							medium_large_size_w: Number(value('#s-med-large-w')) || 0,
+							thumbnail_crop: checked('#s-thumb-crop'),
+							uploads_use_yearmonth_folders: checked('#s-uploads-folder')
 						});
 
 						UI.toast('تنظیمات سایت ذخیره شد', 'ok');

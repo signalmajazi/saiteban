@@ -191,6 +191,8 @@ class SB_REST {
 			array( 'POST', '/site/themes/install', array( 'SB_Site', 'install_theme' ), 'admin', 'site' ),
 			array( 'GET', '/site/settings', array( 'SB_Site', 'settings' ), 'admin', 'site' ),
 			array( 'PUT', '/site/settings', array( 'SB_Site', 'save_settings' ), 'admin', 'site' ),
+			array( 'GET', '/site/app', array( 'SB_Site_App', 'rest_get' ), 'admin', 'site' ),
+			array( 'PUT', '/site/app', array( 'SB_Site_App', 'rest_save' ), 'admin', 'site' ),
 			array( 'GET', '/site/logs', array( 'SB_Site', 'logs' ), 'admin', 'site' ),
 			array( 'POST', '/site/logs/clear', array( 'SB_Site', 'clear_logs' ), 'admin', 'site' ),
 

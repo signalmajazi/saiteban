@@ -68,6 +68,16 @@ class SB_Settings {
 			'pairing_ttl'        => 600,
 			'cors_origins'       => array(),
 			'standalone_app_url' => '',
+			'site_app'           => array(
+				'enabled'          => 0,
+				'name'             => '',
+				'short_name'       => '',
+				'icon'             => '',
+				'theme_color'      => '#0f172a',
+				'background_color' => '#ffffff',
+				'display'          => 'standalone',
+				'start_url'        => '',
+			),
 			'max_devices'        => 3,
 			'purchase_url'       => 'https://zhaket.com/',
 			'notification_prefs' => array(

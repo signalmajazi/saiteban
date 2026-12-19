@@ -499,6 +499,30 @@ class SB_Site {
 	}
 
 	/**
+	 * فهرست زبان‌های قابل انتخاب سایت.
+	 *
+	 * @return array
+	 */
+	private static function available_languages() {
+		$list = array(
+			array( 'value' => 'fa_IR', 'label' => 'فارسی' ),
+			array( 'value' => '', 'label' => 'انگلیسی (آمریکا)' ),
+		);
+
+		require_once ABSPATH . 'wp-admin/includes/translation-install.php';
+		$installed = function_exists( 'get_available_languages' ) ? get_available_languages() : array();
+
+		foreach ( (array) $installed as $locale ) {
+			if ( 'fa_IR' === $locale ) {
+				continue;
+			}
+			$list[] = array( 'value' => $locale, 'label' => $locale );
+		}
+
+		return $list;
+	}
+
+	/**
 	 * داده تنظیمات عمومی (فقط خواندنی + چند مورد قابل ویرایش).
 	 *
 	 * @return array
@@ -512,12 +536,30 @@ class SB_Site {
 			'url'              => home_url( '/' ),
 			'admin_email'      => $is_admin ? get_option( 'admin_email' ) : '',
 			'timezone'         => wp_timezone_string(),
+			'timezone_string'  => (string) get_option( 'timezone_string' ),
 			'date_format'      => get_option( 'date_format' ),
 			'time_format'      => get_option( 'time_format' ),
 			'start_of_week'    => (int) get_option( 'start_of_week' ),
 			'language'         => get_option( 'WPLANG' ) ? get_option( 'WPLANG' ) : 'fa_IR',
+			'languages'        => self::available_languages(),
 			'permalink'        => (string) get_option( 'permalink_structure' ),
 			'posts_per_page'   => (int) get_option( 'posts_per_page' ),
+			'posts_per_rss'    => (int) get_option( 'posts_per_rss', 10 ),
+			'rss_use_excerpt'  => (bool) get_option( 'rss_use_excerpt' ),
+			'pages'            => array_map(
+				static function ( $page ) {
+					return array( 'id' => (int) $page->ID, 'title' => get_the_title( $page ) );
+				},
+				(array) get_posts(
+					array(
+						'post_type'      => 'page',
+						'post_status'    => 'publish',
+						'posts_per_page' => 200,
+						'orderby'        => 'title',
+						'order'          => 'ASC',
+					)
+				)
+			),
 			'comments_open'    => (bool) get_option( 'default_comment_status' ) && 'open' === get_option( 'default_comment_status' ),
 			'comments_moderation' => (bool) get_option( 'comment_moderation' ),
 			'users_can_register'  => (bool) get_option( 'users_can_register' ),
@@ -554,6 +596,20 @@ class SB_Site {
 			'default_category'    => (int) get_option( 'default_category' ),
 			'default_post_format' => (string) get_option( 'default_post_format' ),
 			'default_ping_status' => (string) get_option( 'default_ping_status', 'open' ),
+			'default_pingback_flag' => (int) get_option( 'default_pingback_flag', 1 ),
+			'use_smilies'         => (int) get_option( 'use_smilies' ),
+			'comment_whitelist'   => (int) get_option( 'comment_previously_approved', 1 ),
+			'require_name_email'   => (int) get_option( 'require_name_email', 1 ),
+			'thread_comments'     => (int) get_option( 'thread_comments', 1 ),
+			'thread_comments_depth' => (int) get_option( 'thread_comments_depth', 5 ),
+			'page_comments'       => (int) get_option( 'page_comments' ),
+			'comments_per_page'   => (int) get_option( 'comments_per_page', 50 ),
+			'default_comments_page' => (string) get_option( 'default_comments_page', 'newest' ),
+			'show_avatars'        => (int) get_option( 'show_avatars', 1 ),
+			'thumbnail_crop'      => (int) get_option( 'thumbnail_crop', 1 ),
+			'medium_large_size_w' => (int) get_option( 'medium_large_size_w', 768 ),
+			'uploads_use_yearmonth_folders' => (int) get_option( 'uploads_use_yearmonth_folders', 1 ),
+			'wp_page_for_privacy_policy'    => (int) get_option( 'wp_page_for_privacy_policy' ),
 			'categories'          => array_map(
 				static function ( $term ) {
 					return array( 'id' => (int) $term->term_id, 'name' => $term->name );
@@ -573,13 +629,19 @@ class SB_Site {
 			),
 
 			'editable'         => array(
-				'title', 'tagline', 'posts_per_page', 'comments_open', 'users_can_register',
-				'default_role', 'front_page_id', 'date_format', 'time_format', 'admin_email',
+				'title', 'tagline', 'posts_per_page', 'posts_per_rss', 'rss_use_excerpt',
+				'comments_open', 'users_can_register',
+				'default_role', 'front_page_id', 'posts_page_id', 'date_format', 'time_format',
+				'start_of_week', 'timezone_string', 'language', 'admin_email',
 				'blog_public', 'permalink', 'category_base', 'tag_base',
 				'comment_registration', 'close_comments_for_old_posts', 'close_comments_days_old',
-				'comment_order', 'comment_moderation',
+				'comment_order', 'comment_moderation', 'comment_whitelist', 'require_name_email',
+				'thread_comments', 'thread_comments_depth', 'page_comments', 'comments_per_page',
+				'default_comments_page', 'show_avatars',
+				'default_ping_status', 'default_pingback_flag', 'use_smilies',
 				'thumbnail_size_w', 'thumbnail_size_h', 'medium_size_w', 'medium_size_h',
-				'large_size_w', 'large_size_h',
+				'medium_large_size_w', 'thumbnail_crop', 'uploads_use_yearmonth_folders',
+				'large_size_w', 'large_size_h', 'wp_page_for_privacy_policy',
 			),
 			'can_edit'         => current_user_can( 'manage_options' ),
 			'roles'            => array_map(
@@ -732,6 +794,102 @@ class SB_Site {
 				update_option( $size_key, max( 0, min( 4000, (int) $request->get_param( $size_key ) ) ) );
 				$changes[] = 'اندازه تصویرها';
 			}
+		}
+
+		if ( $request->has_param( 'timezone_string' ) ) {
+			$tz = sanitize_text_field( (string) $request->get_param( 'timezone_string' ) );
+			if ( '' === $tz || in_array( $tz, timezone_identifiers_list(), true ) ) {
+				update_option( 'timezone_string', $tz );
+				if ( '' === $tz ) {
+					update_option( 'gmt_offset', 0 );
+				}
+				$changes[] = 'منطقه زمانی';
+			}
+		}
+
+		if ( $request->has_param( 'date_format' ) ) {
+			$format = sanitize_text_field( (string) $request->get_param( 'date_format' ) );
+			if ( '' !== $format ) {
+				update_option( 'date_format', $format );
+				$changes[] = 'قالب تاریخ';
+			}
+		}
+
+		if ( $request->has_param( 'time_format' ) ) {
+			$format = sanitize_text_field( (string) $request->get_param( 'time_format' ) );
+			if ( '' !== $format ) {
+				update_option( 'time_format', $format );
+				$changes[] = 'قالب ساعت';
+			}
+		}
+
+		if ( $request->has_param( 'start_of_week' ) ) {
+			update_option( 'start_of_week', max( 0, min( 6, (int) $request->get_param( 'start_of_week' ) ) ) );
+			$changes[] = 'اول هفته';
+		}
+
+		if ( $request->has_param( 'language' ) ) {
+			$locale = sanitize_text_field( (string) $request->get_param( 'language' ) );
+			$valid  = wp_list_pluck( self::available_languages(), 'value' );
+
+			if ( in_array( $locale, $valid, true ) ) {
+				update_option( 'WPLANG', $locale );
+				$changes[] = 'زبان سایت';
+			}
+		}
+
+		if ( $request->has_param( 'posts_per_rss' ) ) {
+			update_option( 'posts_per_rss', max( 1, min( 100, (int) $request->get_param( 'posts_per_rss' ) ) ) );
+			$changes[] = 'تعداد نوشته در فید';
+		}
+
+		if ( $request->has_param( 'rss_use_excerpt' ) ) {
+			update_option( 'rss_use_excerpt', filter_var( $request->get_param( 'rss_use_excerpt' ), FILTER_VALIDATE_BOOLEAN ) ? 1 : 0 );
+			$changes[] = 'نمایش خلاصه در فید';
+		}
+
+		if ( $request->has_param( 'posts_page_id' ) ) {
+			$page_id = (int) $request->get_param( 'posts_page_id' );
+			if ( 0 === $page_id || ( $page_id > 0 && 'page' === get_post_type( $page_id ) ) ) {
+				update_option( 'page_for_posts', $page_id );
+				$changes[] = 'برگه نوشته‌ها';
+			}
+		}
+
+		if ( $request->has_param( 'wp_page_for_privacy_policy' ) ) {
+			$page_id = (int) $request->get_param( 'wp_page_for_privacy_policy' );
+			if ( 0 === $page_id || ( $page_id > 0 && 'page' === get_post_type( $page_id ) ) ) {
+				update_option( 'wp_page_for_privacy_policy', $page_id );
+				$changes[] = 'برگه حریم خصوصی';
+			}
+		}
+
+		foreach ( array( 'comment_whitelist', 'require_name_email', 'thread_comments', 'page_comments', 'show_avatars', 'default_pingback_flag', 'use_smilies', 'thumbnail_crop', 'uploads_use_yearmonth_folders' ) as $flag ) {
+			if ( $request->has_param( $flag ) ) {
+				update_option( $flag, filter_var( $request->get_param( $flag ), FILTER_VALIDATE_BOOLEAN ) ? 1 : 0 );
+				$changes[] = 'تنظیمات سایت';
+			}
+		}
+
+		if ( $request->has_param( 'thread_comments_depth' ) ) {
+			update_option( 'thread_comments_depth', max( 2, min( 10, (int) $request->get_param( 'thread_comments_depth' ) ) ) );
+			$changes[] = 'عمق پاسخ دیدگاه';
+		}
+
+		if ( $request->has_param( 'comments_per_page' ) ) {
+			update_option( 'comments_per_page', max( 1, min( 200, (int) $request->get_param( 'comments_per_page' ) ) ) );
+			$changes[] = 'تعداد دیدگاه در صفحه';
+		}
+
+		if ( $request->has_param( 'default_comments_page' ) ) {
+			$page = 'oldest' === (string) $request->get_param( 'default_comments_page' ) ? 'oldest' : 'newest';
+			update_option( 'default_comments_page', $page );
+			$changes[] = 'صفحه پیش‌فرض دیدگاه';
+		}
+
+		if ( $request->has_param( 'medium_large_size_w' ) ) {
+			update_option( 'medium_large_size_w', max( 0, min( 4000, (int) $request->get_param( 'medium_large_size_w' ) ) ) );
+			$changes[] = 'اندازه تصویرها';
 		}
 
 		if ( $changes ) {
