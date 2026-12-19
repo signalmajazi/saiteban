@@ -14,7 +14,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class SB_Admin {
 
-	const SLUG        = 'saiteban';
+	const SLUG          = 'saiteban';
+	const SLUG_CONNECT  = 'saiteban-connect';
 	const SLUG_SETTINGS = 'saiteban-settings';
 	const SLUG_HEALTH   = 'saiteban-health';
 
@@ -23,6 +24,7 @@ class SB_Admin {
 	 */
 	public static function init() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
+		add_action( 'admin_menu', array( __CLASS__, 'menu_secondary' ), 20 );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
 		add_action( 'admin_post_saiteban_action', array( __CLASS__, 'handle_action' ) );
 		add_action( 'admin_post_saiteban_apk', array( __CLASS__, 'download_apk' ) );
@@ -38,12 +40,15 @@ class SB_Admin {
 	 * @return array
 	 */
 	public static function action_links( $links ) {
-		$links[] = '<a href="' . esc_url( admin_url( 'admin.php?page=' . self::SLUG ) ) . '">اتصال اپ</a>';
-		return $links;
+		$custom = array(
+			'<a href="' . esc_url( admin_url( 'admin.php?page=' . self::SLUG ) ) . '">پیشخوان</a>',
+			'<a href="' . esc_url( admin_url( 'admin.php?page=' . self::SLUG_SETTINGS ) ) . '">تنظیمات</a>',
+		);
+		return array_merge( $custom, (array) $links );
 	}
 
 	/**
-	 * منوها.
+	 * منوی اصلی و دو زیرمنوی آغازین.
 	 */
 	public static function menu() {
 		add_menu_page(
@@ -51,9 +56,18 @@ class SB_Admin {
 			'سایت‌بان',
 			'manage_options',
 			self::SLUG,
-			array( __CLASS__, 'render_connect' ),
+			array( __CLASS__, 'render_dashboard' ),
 			'dashicons-smartphone',
 			58
+		);
+
+		add_submenu_page(
+			self::SLUG,
+			'پیشخوان سایت‌بان',
+			'پیشخوان',
+			'manage_options',
+			self::SLUG,
+			array( __CLASS__, 'render_dashboard' )
 		);
 
 		add_submenu_page(
@@ -61,10 +75,15 @@ class SB_Admin {
 			'اتصال اپ',
 			'اتصال اپ',
 			'manage_options',
-			self::SLUG,
+			self::SLUG_CONNECT,
 			array( __CLASS__, 'render_connect' )
 		);
+	}
 
+	/**
+	 * زیرمنوهای پایانی؛ بعد از بخش‌های ماژول‌ها ثبت می‌شوند تا ترتیب منو مرتب بماند.
+	 */
+	public static function menu_secondary() {
 		add_submenu_page(
 			self::SLUG,
 			'تنظیمات سایت‌بان',
@@ -90,18 +109,108 @@ class SB_Admin {
 	 * @param string $hook صفحه.
 	 */
 	public static function assets( $hook ) {
-		if ( false === strpos( (string) $hook, self::SLUG ) ) {
-			return;
-		}
+		$hook = (string) $hook;
 
-		// صفحات رسانیار دارایی‌های خودشان را دارند.
-		if ( false !== strpos( (string) $hook, 'resanyar' ) ) {
+		$is_screen = false !== strpos( $hook, self::SLUG ) || false !== strpos( $hook, 'resanyar' );
+
+		if ( ! $is_screen ) {
 			return;
 		}
 
 		wp_enqueue_style( 'saiteban-admin', SAITEBAN_URL . 'admin/assets/admin.css', array(), SAITEBAN_VERSION );
 		wp_enqueue_script( 'saiteban-qr', SAITEBAN_URL . 'app/js/qr.js', array(), SAITEBAN_VERSION, true );
 		wp_enqueue_script( 'saiteban-admin', SAITEBAN_URL . 'admin/assets/admin.js', array( 'saiteban-qr' ), SAITEBAN_VERSION, true );
+	}
+
+	/**
+	 * آیکون‌های وکتور پیشخوان.
+	 *
+	 * @param string $name نام آیکون.
+	 * @param int    $size اندازه.
+	 * @return string
+	 */
+	public static function icon( $name, $size = 18 ) {
+		$icons = array(
+			'dashboard' => '<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/>',
+			'phone'     => '<rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M10.5 18.5h3"/>',
+			'link'      => '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.4 1.4"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.4-1.4"/>',
+			'send'      => '<path d="M21 3 3 10.5l7 2.8L13 21l8-18z"/>',
+			'shield'    => '<path d="M12 3l7 3v5c0 4.4-2.9 8.3-7 9.8-4.1-1.5-7-5.4-7-9.8V6l7-3z"/><path d="m9 12 2.2 2.2L15.2 10"/>',
+			'settings'  => '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/>',
+			'pulse'     => '<path d="M3 12h4l2.5-7 4 14L16 12h5"/>',
+			'eye'       => '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+			'check'     => '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+			'alert'     => '<path d="M12 4 2.8 19.5h18.4L12 4z"/><path d="M12 10v4.5M12 17.2h.01"/>',
+			'content'   => '<rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+			'media'     => '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.7"/><path d="m4 17 5-4.5 4 3.5 3-2.5 4 3.5"/>',
+			'comments'  => '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.5A8 8 0 1 1 21 12z"/>',
+			'users'     => '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 5.2a3.5 3.5 0 0 1 0 6.6M18.5 20a6 6 0 0 0-2-4.5"/>',
+			'woo'       => '<path d="M3 4h2.5l2 11h10.8l2-8H6.3"/><circle cx="9.5" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/>',
+			'plugins'   => '<path d="M9 4a2 2 0 0 1 4 0v1h4v4h1a2 2 0 0 1 0 4h-1v4h-4v1a2 2 0 0 1-4 0v-1H5v-4H4a2 2 0 0 1 0-4h1V5h4V4z"/>',
+			'site'      => '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z"/>',
+			'chart'     => '<path d="M5 20V10M12 20V4M19 20v-7"/>',
+			'clock'     => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+			'arrow'     => '<path d="M7 17 17 7M9 7h8v8"/>',
+			'server'    => '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+		);
+
+		$inner = isset( $icons[ $name ] ) ? $icons[ $name ] : $icons['dashboard'];
+		$size  = max( 12, (int) $size );
+
+		return '<svg class="sb-icon" width="' . $size . '" height="' . $size . '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' . $inner . '</svg>';
+	}
+
+	/**
+	 * پیوندهای ناوبری بالای صفحات پیشخوان.
+	 *
+	 * @return array
+	 */
+	public static function admin_nav() {
+		$nav = array(
+			'dashboard' => array(
+				'label' => 'پیشخوان',
+				'icon'  => 'dashboard',
+				'url'   => admin_url( 'admin.php?page=' . self::SLUG ),
+			),
+			'connect'   => array(
+				'label' => 'اتصال اپ',
+				'icon'  => 'phone',
+				'url'   => admin_url( 'admin.php?page=' . self::SLUG_CONNECT ),
+			),
+		);
+
+		if ( class_exists( 'SB_Resanyar' ) && SB_Resanyar::is_available() ) {
+			$nav['send'] = array(
+				'label' => 'ارسال به پیام‌رسان‌ها',
+				'icon'  => 'send',
+				'url'   => admin_url( 'admin.php?page=resanyar' ),
+			);
+		}
+
+		$nav['health'] = array(
+			'label' => 'بررسی و سلامت',
+			'icon'  => 'shield',
+			'url'   => admin_url( 'admin.php?page=' . self::SLUG_HEALTH ),
+		);
+
+		$nav['settings'] = array(
+			'label' => 'تنظیمات',
+			'icon'  => 'settings',
+			'url'   => admin_url( 'admin.php?page=' . self::SLUG_SETTINGS ),
+		);
+
+		return $nav;
+	}
+
+	/**
+	 * سربرگ مشترک همهٔ صفحات پیشخوان سایت‌بان.
+	 *
+	 * @param string $active  کلید صفحهٔ فعال.
+	 * @param string $subtitle زیرعنوان.
+	 */
+	public static function render_site_header( $active = 'dashboard', $subtitle = 'مدیریت سایت از گوشی' ) {
+		$nav = self::admin_nav();
+		include SAITEBAN_DIR . 'admin/views/header.php';
 	}
 
 	/**
@@ -171,6 +280,71 @@ class SB_Admin {
 			$type = 'error' === ( $flash['type'] ?? 'success' ) ? 'error' : 'success';
 			printf( '<div class="notice notice-%s is-dismissible"><p>%s</p></div>', esc_attr( $type ), esc_html( $flash['message'] ) );
 		}
+	}
+
+	/**
+	 * صفحهٔ اصلی پیشخوان: نمای کلی همهٔ بخش‌های افزونه.
+	 */
+	public static function render_dashboard() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( 'دسترسی ندارید.' );
+		}
+
+		$counts        = SB_Stats::counts();
+		$visits        = SB_Stats::visits();
+		$activity      = SB_Activity::recent( 1, 6 );
+		$health        = self::health_checks();
+		$health_failed = 0;
+
+		foreach ( $health as $check ) {
+			if ( empty( $check['ok'] ) ) {
+				$health_failed++;
+			}
+		}
+
+		$modules    = SB_Settings::modules_report();
+		$license    = SB_License::status();
+		$safe       = SB_Safe::is_safe_mode();
+		$devices    = SB_Auth::active_device_count();
+
+		$sending = array(
+			'available' => false,
+			'enabled'   => 0,
+			'ready'     => 0,
+			'total'     => 0,
+			'success'   => 0,
+			'error'     => 0,
+			'rate'      => 0,
+		);
+
+		if ( class_exists( 'SB_Resanyar' ) && SB_Resanyar::is_available() && class_exists( 'Resanyar_Stats' ) ) {
+			$senders = array();
+			$manager = Resanyar_Plugin::instance()->manager;
+
+			if ( $manager ) {
+				$senders = (array) $manager->all();
+			}
+
+			$totals = Resanyar_Stats::totals();
+			$tries  = (int) $totals['success'] + (int) $totals['error'];
+
+			foreach ( $senders as $sender ) {
+				if ( $sender->is_enabled() ) {
+					$sending['enabled']++;
+					if ( $sender->is_configured() ) {
+						$sending['ready']++;
+					}
+				}
+			}
+
+			$sending['available'] = true;
+			$sending['total']     = count( $senders );
+			$sending['success']   = (int) $totals['success'];
+			$sending['error']     = (int) $totals['error'];
+			$sending['rate']      = $tries > 0 ? (int) round( $totals['success'] * 100 / $tries ) : 0;
+		}
+
+		include SAITEBAN_DIR . 'admin/views/dashboard.php';
 	}
 
 	/**
@@ -520,6 +694,7 @@ class SB_Admin {
 				);
 
 				self::flash( 'آدرس اتصال ساخته شد. تا ۱ ساعت دیگر معتبر است.' );
+				$redirect = admin_url( 'admin.php?page=' . self::SLUG_CONNECT );
 				break;
 
 			case 'revoke_device':
@@ -533,6 +708,11 @@ class SB_Admin {
 			case 'save_settings':
 				self::save_settings();
 				$redirect = admin_url( 'admin.php?page=' . self::SLUG_SETTINGS );
+				break;
+
+			case 'save_connection':
+				self::save_connection();
+				$redirect = admin_url( 'admin.php?page=' . self::SLUG_CONNECT );
 				break;
 
 			case 'test_telegram':
@@ -581,7 +761,7 @@ class SB_Admin {
 			case 'cleanup_devices':
 				$removed = self::cleanup_devices();
 				self::flash( $removed ? $removed . ' نشست تکراری بسته شد.' : 'نشست تکراری پیدا نشد.' );
-				$redirect = admin_url( 'admin.php?page=' . self::SLUG );
+				$redirect = admin_url( 'admin.php?page=' . self::SLUG_CONNECT );
 				break;
 
 			case 'clear_error':
@@ -643,7 +823,7 @@ class SB_Admin {
 		$current = SB_Settings::all();
 
 		$modules = array();
-		foreach ( array( 'content', 'media', 'comments', 'health', 'users', 'woo', 'plugins', 'site' ) as $key ) {
+		foreach ( array( 'content', 'media', 'comments', 'health', 'users', 'woo', 'plugins', 'site', 'resanyar' ) as $key ) {
 			$modules[ $key ] = isset( $_POST['modules'][ $key ] ) ? 1 : 0;
 		}
 
@@ -684,11 +864,25 @@ class SB_Admin {
 			'max_upload_mb'        => isset( $_POST['max_upload_mb'] ) ? max( 1, min( 128, absint( $_POST['max_upload_mb'] ) ) ) : 16,
 			'standalone_app_url'   => isset( $_POST['standalone_app_url'] ) ? esc_url_raw( wp_unslash( $_POST['standalone_app_url'] ) ) : '',
 			'cors_origins'         => self::parse_origins( $_POST['cors_origins'] ?? '' ),
+			'max_devices'          => isset( $_POST['max_devices'] ) ? max( 1, min( 20, absint( $_POST['max_devices'] ) ) ) : (int) ( $current['max_devices'] ?? 3 ),
 		);
 
 		SB_Settings::set( $update );
 		SB_Activity::log( 'settings_updated', 'settings', 0, 'تنظیمات از پیشخوان تغییر کرد' );
 		self::flash( 'تنظیمات ذخیره شد.' );
+	}
+
+	/**
+	 * ذخیره تنظیمات صفحهٔ اتصال (آدرس اپ مستقل و دامنه‌های مجاز).
+	 */
+	private static function save_connection() {
+		$update = array(
+			'standalone_app_url' => isset( $_POST['standalone_app_url'] ) ? esc_url_raw( wp_unslash( $_POST['standalone_app_url'] ) ) : '',
+			'cors_origins'       => self::parse_origins( $_POST['cors_origins'] ?? '' ),
+		);
+
+		SB_Settings::set( $update );
+		self::flash( 'تنظیمات اتصال ذخیره شد.' );
 	}
 
 	/**

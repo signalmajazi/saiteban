@@ -26,17 +26,19 @@ $module_labels = array(
 	'woo'      => array( 'ووکامرس', 'سفارش‌ها، محصولات و گزارش فروش' ),
 	'plugins'  => array( 'افزونه‌ها', 'نصب، فعال/غیرفعال و حذف افزونه‌های سایت' ),
 	'site'     => array( 'سایت و قالب', 'نمای کلی، تغییر قالب، تنظیمات عمومی و لاگ خطا' ),
+	'resanyar' => array( 'ارسال به پیام‌رسان‌ها', 'ارسال خودکار مطالب به کانال‌ها، گروه‌ها و ربات پیام‌رسان‌ها' ),
 );
 ?>
-<div class="wrap sb-wrap">
-	<h1 class="sb-title"><span class="sb-logo" aria-hidden="true">🛡</span> تنظیمات سایت‌بان</h1>
+<?php SB_Admin::render_site_header( 'settings', 'بخش‌ها، اعلان‌ها، امنیت و لایسنس' ); ?>
+
+	<h1 class="sb-title">تنظیمات سایت‌بان</h1>
 
 	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 		<?php wp_nonce_field( 'saiteban_action' ); ?>
 		<input type="hidden" name="action" value="saiteban_action" />
 		<input type="hidden" name="task" value="save_settings" />
 
-		<div class="sb-card">
+		<div class="sb-card" id="sb-modules">
 			<h2>بخش‌های اپ</h2>
 			<p class="sb-muted">هر بخشی را که لازم ندارید خاموش کنید؛ در اپ پنهان می‌شود و API آن هم بسته می‌شود.</p>
 

@@ -20,12 +20,9 @@ foreach ( (array) $checks as $check ) {
 	}
 }
 ?>
-<div class="wrap sb-wrap">
-	<h1 class="sb-title">
-		<span class="sb-logo" aria-hidden="true">🩺</span>
-		بررسی و سلامت
-		<span class="sb-badge">نسخه <?php echo esc_html( SAITEBAN_VERSION ); ?></span>
-	</h1>
+<?php SB_Admin::render_site_header( 'health', 'بررسی و سلامت' ); ?>
+
+	<h1 class="sb-title">بررسی و سلامت <span class="sb-badge">نسخه <?php echo esc_html( SAITEBAN_VERSION ); ?></span></h1>
 
 	<?php if ( $failed ) : ?>
 		<div class="notice notice-warning"><p><?php echo esc_html( $failed ); ?> مورد نیاز به توجه دارد. هر ردیف پایین توضیح داده شده است.</p></div>

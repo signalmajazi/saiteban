@@ -25,7 +25,7 @@ class SB_Resanyar_REST {
 		}
 
 		if ( ! SB_Resanyar::is_available() ) {
-			return SB_Auth::error( 'sb_resanyar_unavailable', 'رسانیار در این سایت در دسترس نیست.', 503 );
+			return SB_Auth::error( 'sb_resanyar_unavailable', 'ماژول ارسال پیام‌رسان‌ها در این سایت در دسترس نیست.', 503 );
 		}
 
 		return true;
@@ -333,7 +333,7 @@ class SB_Resanyar_REST {
 	 */
 	public static function index( $request ) {
 		if ( ! SB_Resanyar::is_available() ) {
-			return SB_Auth::error( 'sb_resanyar_unavailable', 'رسانیار در این سایت در دسترس نیست.', 503 );
+			return SB_Auth::error( 'sb_resanyar_unavailable', 'ماژول ارسال پیام‌رسان‌ها در این سایت در دسترس نیست.', 503 );
 		}
 
 		$manager  = Resanyar_Plugin::instance()->manager;
@@ -388,7 +388,7 @@ class SB_Resanyar_REST {
 	 */
 	public static function settings( $request ) {
 		if ( ! SB_Resanyar::is_available() ) {
-			return SB_Auth::error( 'sb_resanyar_unavailable', 'رسانیار در این سایت در دسترس نیست.', 503 );
+			return SB_Auth::error( 'sb_resanyar_unavailable', 'ماژول ارسال پیام‌رسان‌ها در این سایت در دسترس نیست.', 503 );
 		}
 
 		return rest_ensure_response( self::settings_payload() );
@@ -573,7 +573,7 @@ class SB_Resanyar_REST {
 	 */
 	public static function preview( $request ) {
 		if ( ! SB_Resanyar::is_available() ) {
-			return SB_Auth::error( 'sb_resanyar_unavailable', 'رسانیار در این سایت در دسترس نیست.', 503 );
+			return SB_Auth::error( 'sb_resanyar_unavailable', 'ماژول ارسال پیام‌رسان‌ها در این سایت در دسترس نیست.', 503 );
 		}
 
 		$post_id  = absint( $request->get_param( 'post_id' ) );
@@ -867,7 +867,7 @@ class SB_Resanyar_REST {
 	 */
 	public static function post_status( $request ) {
 		if ( ! SB_Resanyar::is_available() ) {
-			return SB_Auth::error( 'sb_resanyar_unavailable', 'رسانیار در این سایت در دسترس نیست.', 503 );
+			return SB_Auth::error( 'sb_resanyar_unavailable', 'ماژول ارسال پیام‌رسان‌ها در این سایت در دسترس نیست.', 503 );
 		}
 
 		$post = self::post( absint( $request->get_param( 'id' ) ) );
@@ -890,7 +890,7 @@ class SB_Resanyar_REST {
 	 */
 	public static function post_detail( $request ) {
 		if ( ! SB_Resanyar::is_available() ) {
-			return SB_Auth::error( 'sb_resanyar_unavailable', 'رسانیار در این سایت در دسترس نیست.', 503 );
+			return SB_Auth::error( 'sb_resanyar_unavailable', 'ماژول ارسال پیام‌رسان‌ها در این سایت در دسترس نیست.', 503 );
 		}
 
 		$post = self::post( absint( $request->get_param( 'id' ) ) );
@@ -969,7 +969,7 @@ class SB_Resanyar_REST {
 	 */
 	public static function search_posts( $request ) {
 		if ( ! SB_Resanyar::is_available() ) {
-			return SB_Auth::error( 'sb_resanyar_unavailable', 'رسانیار در این سایت در دسترس نیست.', 503 );
+			return SB_Auth::error( 'sb_resanyar_unavailable', 'ماژول ارسال پیام‌رسان‌ها در این سایت در دسترس نیست.', 503 );
 		}
 
 		if ( ! current_user_can( 'edit_posts' ) ) {
@@ -1011,7 +1011,7 @@ class SB_Resanyar_REST {
 	 */
 	public static function stats( $request ) {
 		if ( ! SB_Resanyar::is_available() ) {
-			return SB_Auth::error( 'sb_resanyar_unavailable', 'رسانیار در این سایت در دسترس نیست.', 503 );
+			return SB_Auth::error( 'sb_resanyar_unavailable', 'ماژول ارسال پیام‌رسان‌ها در این سایت در دسترس نیست.', 503 );
 		}
 
 		$platform = sanitize_key( (string) $request->get_param( 'platform' ) );
@@ -1154,7 +1154,7 @@ class SB_Resanyar_REST {
 	 */
 	public static function logs( $request ) {
 		if ( ! SB_Resanyar::is_available() ) {
-			return SB_Auth::error( 'sb_resanyar_unavailable', 'رسانیار در این سایت در دسترس نیست.', 503 );
+			return SB_Auth::error( 'sb_resanyar_unavailable', 'ماژول ارسال پیام‌رسان‌ها در این سایت در دسترس نیست.', 503 );
 		}
 
 		$all = Resanyar_Logger::all();

@@ -39,7 +39,7 @@ class Resanyar_Metabox {
 		foreach ( Resanyar_Settings::post_types() as $post_type ) {
 			add_meta_box(
 				'resanyar_send_box',
-				__( 'ارسال با رسانیار', 'resanyar' ),
+				__( 'ارسال با پیام‌رسان‌ها', 'resanyar' ),
 				array( $this, 'render' ),
 				$post_type,
 				'side',
@@ -142,7 +142,7 @@ class Resanyar_Metabox {
 	 * @return array
 	 */
 	public function add_column( $columns ) {
-		$columns['resanyar_status'] = __( 'رسانیار', 'resanyar' );
+		$columns['resanyar_status'] = __( 'ارسال', 'resanyar' );
 		return $columns;
 	}
 

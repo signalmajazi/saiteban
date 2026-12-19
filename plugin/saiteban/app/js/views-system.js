@@ -38,7 +38,7 @@
 			links.push({ path: 'plugins', icon: 'puzzle', title: 'افزونه‌ها', sub: 'نصب، فعال/غیرفعال و حذف' });
 		}
 		if (modules.resanyar) {
-			links.push({ path: 'resanyar', icon: 'send', title: 'رسانیار', sub: 'پلتفرم‌ها، قالب، ربات، ارسال، آمار و گزارش' });
+			links.push({ path: 'resanyar', icon: 'send', title: 'ارسال و انتشار', sub: 'پلتفرم‌ها، قالب، ربات، ارسال، آمار و گزارش' });
 		}
 		if (modules.site) {
 			links.push({ path: 'site', icon: 'globe', title: 'سایت و قالب', sub: 'نمای کلی، قالب، تنظیمات، لاگ' });
@@ -854,7 +854,7 @@
 			woo: 'ووکامرس',
 			plugins: 'افزونه‌ها',
 			site: 'سایت و قالب',
-			resanyar: 'رسانیار'
+			resanyar: 'ارسال و انتشار'
 		};
 
 		var events = config.events;

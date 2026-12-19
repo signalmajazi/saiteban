@@ -29,12 +29,9 @@ $scope_labels = array(
 	'read'  => 'فقط مشاهده',
 );
 ?>
-<div class="wrap sb-wrap">
-	<h1 class="sb-title">
-		<span class="sb-logo" aria-hidden="true">🛡</span>
-		سایت‌بان
-		<span class="sb-badge">نسخه <?php echo esc_html( SAITEBAN_VERSION ); ?></span>
-	</h1>
+<?php SB_Admin::render_site_header( 'connect', 'اتصال اپ و مدیریت دستگاه‌ها' ); ?>
+
+	<h1 class="sb-title">اتصال اپ</h1>
 	<p class="sb-lead">سایت وردپرس‌تان را از گوشی مدیریت کنید. اپ روی همین سایت اجرا می‌شود؛ هیچ سرور واسطی وجود ندارد و اطلاعات از سایت شما بیرون نمی‌رود.</p>
 
 	<div class="sb-grid">
@@ -236,7 +233,7 @@ $scope_labels = array(
 		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 			<?php wp_nonce_field( 'saiteban_action' ); ?>
 			<input type="hidden" name="action" value="saiteban_action" />
-			<input type="hidden" name="task" value="save_settings" />
+			<input type="hidden" name="task" value="save_connection" />
 
 			<label class="sb-field">
 				<span>آدرس اپ مستقل</span>

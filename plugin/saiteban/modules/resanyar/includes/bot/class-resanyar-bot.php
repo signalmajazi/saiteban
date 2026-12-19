@@ -850,7 +850,7 @@ class Resanyar_Bot {
 	 */
 	protected function help_text() {
 		$lines = array(
-			'<b>' . esc_html__( 'ربات رسانیار', 'resanyar' ) . '</b>',
+			'<b>' . esc_html__( 'ربات پیام‌رسان', 'resanyar' ) . '</b>',
 			esc_html__( 'این ربات هم برای ساخت مطلب از چت است و هم برای مدیریت دیدگاه‌ها؛ هر دو در همین ربات انجام می‌شود.', 'resanyar' ),
 			'',
 			'<b>' . esc_html__( 'ساخت مطلب از چت', 'resanyar' ) . '</b>',

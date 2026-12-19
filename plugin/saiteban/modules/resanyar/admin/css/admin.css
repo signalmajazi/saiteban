@@ -2062,3 +2062,67 @@
 	.rsn-card { padding: 16px; }
 	.rsn-stat__value { font-size: 26px; }
 }
+
+/* ================= Siteban integration ================= */
+
+.sb-wrap .rsn-wrap {
+	margin: 0;
+	max-width: none;
+	padding: 0;
+}
+
+.rsn-tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	padding: 6px;
+	margin: 0 0 18px;
+	background: var(--sb-surface, #fff);
+	border: 1px solid var(--sb-line, #e3e8f2);
+	border-radius: 14px;
+	box-shadow: var(--sb-shadow, none);
+}
+
+.rsn-tabs__item {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 8px 13px;
+	border-radius: 9px;
+	color: #45526c !important;
+	font-size: 12.5px;
+	font-weight: 600;
+	text-decoration: none !important;
+	white-space: nowrap;
+	transition: background .15s ease, color .15s ease;
+}
+
+.rsn-tabs__item:hover {
+	background: #f2f5fa;
+	color: #16213c !important;
+}
+
+.rsn-tabs__item.is-active,
+.rsn-tabs__item[aria-current="page"] {
+	background: #e7f4ef;
+	color: #14564a !important;
+}
+
+.rsn-tabs__icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	opacity: .8;
+}
+
+.rsn-tabs__item.is-active .rsn-tabs__icon {
+	opacity: 1;
+}
+
+@media (max-width: 782px) {
+	.rsn-tabs {
+		overflow-x: auto;
+		flex-wrap: nowrap;
+		-webkit-overflow-scrolling: touch;
+	}
+}

@@ -224,7 +224,7 @@ class SB_Settings {
 			'woo'      => 'فروشگاه ووکامرس',
 			'plugins'  => 'افزونه‌ها',
 			'site'     => 'سایت و قالب',
-			'resanyar' => 'رسانیار',
+			'resanyar' => 'ارسال به پیام‌رسان‌ها',
 		);
 
 		foreach ( $labels as $key => $label ) {
@@ -238,7 +238,7 @@ class SB_Settings {
 
 			if ( 'resanyar' === $key && ( ! class_exists( 'SB_Resanyar' ) || ! SB_Resanyar::is_available() ) ) {
 				$available = false;
-				$reason    = 'ماژول رسانیار در این نصب در دسترس نیست.';
+				$reason    = 'ماژول ارسال پیام‌رسان‌ها در این نصب در دسترس نیست.';
 			}
 
 			$out[ $key ] = array(

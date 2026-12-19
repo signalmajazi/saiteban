@@ -1,4 +1,4 @@
-/* سایت‌بان — رسانیار: پلتفرم‌ها، قالب، ربات، ارسال، آمار و گزارش‌ها */
+/* سایت‌بان — ارسال و انتشار: پلتفرم‌ها، قالب، ربات، ارسال، آمار و گزارش‌ها */
 (function () {
 	'use strict';
 
@@ -41,7 +41,7 @@
 	function adminNote() {
 		return canManage()
 			? ''
-			: '<div class="notice warn">فقط دستگاه سطح مدیر می‌تواند تنظیمات رسانیار را تغییر دهد؛ این دستگاه فقط مشاهده می‌کند.</div>';
+			: '<div class="notice warn">فقط دستگاه سطح مدیر می‌تواند تنظیمات ارسال را تغییر دهد؛ این دستگاه فقط مشاهده می‌کند.</div>';
 	}
 
 	function go() {
@@ -764,7 +764,7 @@
 							'<button type="button" class="btn btn-sm" data-ry-test-send="' + UI.esc(row.key) + '"' + disabled + '>تست</button>' +
 							'</div>';
 					}).join('') + '</div>'
-					: '<div class="notice">این نوع محتوا در تنظیمات رسانیار فعال نیست.</div>') +
+					: '<div class="notice">این نوع محتوا در تنظیمات ارسال فعال نیست.</div>') +
 				'</div>' +
 				'<div class="card">' +
 				'<div class="card-title">' + Icons.svg('calendar', 17) + ' زمان‌بندی</div>' +
@@ -1028,7 +1028,7 @@
 				var clear = root.querySelector('#ry-clear-logs');
 				if (clear) {
 					clear.addEventListener('click', function () {
-						UI.confirm('همهٔ گزارش‌های رسانیار پاک شود؟', async function () {
+						UI.confirm('همهٔ گزارش‌های ارسال پاک شود؟', async function () {
 							try {
 								await API.post('/resanyar/logs/clear', {});
 								UI.toast('گزارش‌ها پاک شد', 'ok');
@@ -1044,11 +1044,11 @@
 		};
 	}
 
-	/* ================= صفحه اصلی رسانیار ================= */
+	/* ================= صفحه اصلی ارسال و انتشار ================= */
 
 	App.register('resanyar', async function () {
 		if (!App.module('resanyar')) {
-			return { html: UI.empty('📨', 'بخش رسانیار خاموش است.'), title: 'رسانیار' };
+			return { html: UI.empty('📨', 'بخش ارسال و انتشار خاموش است.'), title: 'ارسال و انتشار' };
 		}
 
 		var page;
@@ -1072,15 +1072,15 @@
 			}
 		} catch (error) {
 			return {
-				html: tabSeg() + '<div class="notice err">' + UI.esc(error.message || 'خطا در دریافت اطلاعات رسانیار') + '</div>',
-				title: 'رسانیار',
+				html: tabSeg() + '<div class="notice err">' + UI.esc(error.message || 'خطا در دریافت اطلاعات ارسال') + '</div>',
+				title: 'ارسال و انتشار',
 				mount: bindTabs
 			};
 		}
 
 		return {
 			html: tabSeg() + page.html,
-			title: 'رسانیار',
+			title: 'ارسال و انتشار',
 			mount: function (root) {
 				bindTabs(root);
 				if (typeof page.mount === 'function') {
@@ -1102,7 +1102,7 @@
 		});
 	}
 
-	/* ================= کارت رسانیار در ویرایشگر نوشته ================= */
+	/* ================= کارت ارسال در ویرایشگر نوشته ================= */
 
 	App.resanyarEditor = async function (host, postId, postType) {
 		if (!host || !postId || !App.module('resanyar')) {
@@ -1124,7 +1124,7 @@
 
 		host.innerHTML =
 			'<div class="card">' +
-			'<div class="card-title">' + Icons.svg('send', 18) + ' ارسال با رسانیار</div>' +
+			'<div class="card-title">' + Icons.svg('send', 18) + ' ارسال با پیام‌رسان‌ها</div>' +
 			(adminNote()) +
 			'<div class="list">' + (detail.platforms || []).map(function (row) {
 				return '<div class="list-item">' +
@@ -1132,7 +1132,7 @@
 					'<input type="checkbox" data-ry-ed-plat="' + UI.esc(row.key) + '"' + (row.active ? ' checked' : '') + disabled + ' />' +
 					'<div class="main" style="min-width:0">' +
 					'<div class="title">' + UI.esc(row.name) + '</div>' +
-					(!row.enabled ? '<div class="meta"><span>در تنظیمات رسانیار غیرفعال است</span></div>' : '') +
+					(!row.enabled ? '<div class="meta"><span>در تنظیمات ارسال غیرفعال است</span></div>' : '') +
 					(row.note ? '<div class="meta"><span>' + UI.esc(row.note) + '</span></div>' : '') +
 					'</div>' +
 					'</label>' +
@@ -1169,7 +1169,7 @@
 						platforms: selected(),
 						schedule_at: host.querySelector('[data-ry-ed-schedule]').value || ''
 					});
-					UI.toast('زمان‌بندی رسانیار ذخیره شد', 'ok');
+					UI.toast('زمان‌بندی ارسال ذخیره شد', 'ok');
 					API.clearCache();
 					refresh();
 				} catch (error) {
@@ -1182,7 +1182,7 @@
 		var send = host.querySelector('[data-ry-ed-send]');
 		if (send) {
 			send.addEventListener('click', function () {
-				UI.confirm('این مطلب به همهٔ پلتفرم‌های فعال رسانیار ارسال شود؟', async function () {
+				UI.confirm('این مطلب به همهٔ پلتفرم‌های فعال ارسال شود؟', async function () {
 					try {
 						var result = await API.post('/resanyar/send', { post_id: postId, platform: 'all' });
 						showRows('نتیجه ارسال', sendResultRows(result));

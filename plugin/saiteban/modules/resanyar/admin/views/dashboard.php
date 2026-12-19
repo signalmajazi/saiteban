@@ -35,7 +35,7 @@ $success_rate = ( $totals['success'] + $totals['error'] ) > 0
 <div class="rsn-page">
 	<section class="rsn-hero">
 		<div>
-			<h2 class="rsn-page__title"><?php esc_html_e( 'پیشخوان رسانیار', 'resanyar' ); ?></h2>
+			<h2 class="rsn-page__title"><?php esc_html_e( 'پیشخوان ارسال', 'resanyar' ); ?></h2>
 			<p class="rsn-page__lead"><?php esc_html_e( 'هر مطلب منتشرشده را به‌صورت خودکار و با قالب دلخواه شما به کانال‌ها و گروه‌های پیام‌رسان‌ها بفرستید.', 'resanyar' ); ?></p>
 		</div>
 		<div class="rsn-hero__actions">

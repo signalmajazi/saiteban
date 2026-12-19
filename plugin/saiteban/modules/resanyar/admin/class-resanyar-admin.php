@@ -178,8 +178,8 @@ class Resanyar_Admin {
 			foreach ( $pages as $slug => $page ) {
 				add_submenu_page(
 					$parent,
-					$page['title'] . ' — ' . __( 'رسانیار', 'resanyar' ),
-					$first === $slug ? __( 'رسانیار', 'resanyar' ) : $page['title'],
+					$page['title'] . ' — ' . __( 'سایت‌بان', 'resanyar' ),
+					$first === $slug ? __( 'ارسال و انتشار', 'resanyar' ) : $page['title'],
 					self::CAPABILITY,
 					$slug,
 					array( $this, 'render_page' )
@@ -189,8 +189,8 @@ class Resanyar_Admin {
 		}
 
 		add_menu_page(
-			__( 'رسانیار', 'resanyar' ),
-			__( 'رسانیار', 'resanyar' ),
+			__( 'ارسال و انتشار', 'resanyar' ),
+			__( 'ارسال و انتشار', 'resanyar' ),
 			self::CAPABILITY,
 			$first,
 			array( $this, 'render_page' ),
@@ -201,7 +201,7 @@ class Resanyar_Admin {
 		foreach ( $pages as $slug => $page ) {
 			add_submenu_page(
 				$first,
-				$page['title'] . ' — ' . __( 'رسانیار', 'resanyar' ),
+				$page['title'] . ' — ' . __( 'سایت‌بان', 'resanyar' ),
 				$page['title'],
 				self::CAPABILITY,
 				$slug,
@@ -311,8 +311,16 @@ class Resanyar_Admin {
 		$manager  = Resanyar_Plugin::instance()->manager;
 		$senders  = $manager->all();
 
-		echo '<div class="wrap rsn-wrap" dir="rtl">';
-		$this->render_header( $page, $pages );
+		$bundled = ! defined( 'RESANYAR_STANDALONE' ) && class_exists( 'SB_Admin' );
+
+		if ( $bundled ) {
+			SB_Admin::render_site_header( 'send', 'ارسال خودکار مطالب به پیام‌رسان‌ها' );
+			echo '<div class="rsn-wrap">';
+			$this->render_tabs( $page, $pages );
+		} else {
+			echo '<div class="wrap rsn-wrap" dir="rtl">';
+			$this->render_header( $page, $pages );
+		}
 
 		if ( 'saved' === $message ) {
 			echo '<div class="notice notice-success is-dismissible rsn-notice"><p>' . esc_html__( 'تنظیمات با موفقیت ذخیره شد.', 'resanyar' ) . '</p></div>';
@@ -329,6 +337,34 @@ class Resanyar_Admin {
 		include $file;
 
 		echo '</div>';
+		if ( $bundled ) {
+			echo '</div>';
+		}
+	}
+
+	/**
+	 * Render the secondary tab bar under the Siteban header.
+	 *
+	 * @param string $current Current page slug.
+	 * @param array  $pages   All pages.
+	 * @return void
+	 */
+	protected function render_tabs( $current, array $pages ) {
+		?>
+		<nav class="rsn-tabs" aria-label="<?php esc_attr_e( 'بخش‌های ارسال', 'resanyar' ); ?>">
+			<?php foreach ( $pages as $slug => $page ) : ?>
+				<?php $is_active = $slug === $current; ?>
+				<a
+					class="rsn-tabs__item<?php echo $is_active ? ' is-active' : ''; ?>"
+					href="<?php echo esc_url( self::page_url( $slug ) ); ?>"
+					<?php echo $is_active ? 'aria-current="page"' : ''; ?>
+				>
+					<span class="rsn-tabs__icon" aria-hidden="true"><?php echo self::nav_icon( $slug ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG. ?></span>
+					<span><?php echo esc_html( $page['title'] ); ?></span>
+				</a>
+			<?php endforeach; ?>
+		</nav>
+		<?php
 	}
 
 	/**
@@ -346,11 +382,11 @@ class Resanyar_Admin {
 					<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l16-7-5 16-3.5-6.5L4 12z"/></svg>
 				</span>
 				<div>
-					<h1 class="rsn-header__title"><?php esc_html_e( 'رسانیار', 'resanyar' ); ?></h1>
+					<h1 class="rsn-header__title"><?php esc_html_e( 'ارسال و انتشار', 'resanyar' ); ?></h1>
 					<p class="rsn-header__sub"><?php esc_html_e( 'ارسال خودکار مطالب به پیام‌رسان‌ها', 'resanyar' ); ?></p>
 				</div>
 			</div>
-			<nav class="rsn-nav" aria-label="<?php esc_attr_e( 'منوی رسانیار', 'resanyar' ); ?>">
+			<nav class="rsn-nav" aria-label="<?php esc_attr_e( 'منوی ارسال و انتشار', 'resanyar' ); ?>">
 				<?php foreach ( $pages as $slug => $page ) : ?>
 					<?php $is_active = $slug === $current; ?>
 					<a
