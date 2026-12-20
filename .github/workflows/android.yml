@@ -314,6 +314,8 @@ jobs:
           mkdir -p download/apk
           cp dist/saiteban.apk download/apk/saiteban.apk
           cp dist/saiteban.apk "download/apk/saiteban-${VERSION}.apk"
+          # فقط نسخه جاری در مخزن بماند؛ نسخه‌های قبلی پاک شوند.
+          find download/apk -maxdepth 1 -name 'saiteban-*.apk' ! -name "saiteban-${VERSION}.apk" -delete
 
           git config user.name "siteban-bot"
           git config user.email "bot@users.noreply.github.com"
