@@ -442,6 +442,11 @@
 
 		var node = drawerEl;
 		drawerEl = null;
+		var sheet = node.querySelector('.drawer');
+		if (sheet) {
+			sheet.style.transition = '';
+			sheet.style.transform = '';
+		}
 		node.classList.remove('open');
 		document.body.classList.remove('drawer-open');
 
@@ -520,6 +525,76 @@
 				closeDrawer();
 			}
 		});
+
+		// کشیدن به پایین برای بستن کشو؛ اسکرول داخلی منو دست‌نخورده می‌ماند
+		// و دیگر روی صفحهٔ پشت کشو تازه‌سازی اجرا نمی‌شود.
+		var sheet = drawerEl.querySelector('.drawer');
+		var body = drawerEl.querySelector('.drawer-body');
+		var startY = 0;
+		var startX = 0;
+		var dragging = false;
+		var delta = 0;
+
+		drawerEl.addEventListener('touchstart', function (event) {
+			if (event.touches.length !== 1 || !sheet) {
+				dragging = false;
+				return;
+			}
+			if (body && body.scrollTop > 0) {
+				dragging = false;
+				return;
+			}
+			startY = event.touches[0].clientY;
+			startX = event.touches[0].clientX;
+			delta = 0;
+			dragging = true;
+		}, { passive: true });
+
+		drawerEl.addEventListener('touchmove', function (event) {
+			if (!dragging || event.touches.length !== 1) {
+				return;
+			}
+			var dy = event.touches[0].clientY - startY;
+			var dx = event.touches[0].clientX - startX;
+			if (Math.abs(dx) > Math.abs(dy)) {
+				dragging = false;
+				return;
+			}
+			if (dy <= 0) {
+				// حرکت به بالا یعنی اسکرول منو؛ اسکرول طبیعی ادامه پیدا کند.
+				dragging = false;
+				delta = 0;
+				sheet.style.transition = '';
+				sheet.style.transform = '';
+				return;
+			}
+			delta = dy;
+			if (event.cancelable) {
+				event.preventDefault();
+			}
+			sheet.style.transition = 'none';
+			sheet.style.transform = 'translateY(' + Math.min(dy, window.innerHeight || 800) + 'px)';
+		}, { passive: false });
+
+		function endDrawerDrag() {
+			if (!dragging) {
+				return;
+			}
+			dragging = false;
+			var shouldClose = delta > 90;
+			delta = 0;
+			if (!sheet) {
+				return;
+			}
+			sheet.style.transition = '';
+			sheet.style.transform = '';
+			if (shouldClose) {
+				closeDrawer();
+			}
+		}
+
+		drawerEl.addEventListener('touchend', endDrawerDrag, { passive: true });
+		drawerEl.addEventListener('touchcancel', endDrawerDrag, { passive: true });
 	}
 
 	/* ---------- رندر ---------- */
@@ -849,7 +924,12 @@
 			if (App.locked || !API.site || App.refreshing) {
 				return true;
 			}
-			if (target && target.closest && target.closest('input, textarea, select, .pattern-wrap, .pin-pad')) {
+			// وقتی کشوی منو یا پنجره‌ای باز است، کشیدن انگشت نباید صفحه را
+			// تازه‌سازی کند؛ همان حرکت باید داخل خود کشو/پنجره کار کند.
+			if (document.body.classList.contains('drawer-open') || (UI.sheetStack && UI.sheetStack.length)) {
+				return true;
+			}
+			if (target && target.closest && target.closest('input, textarea, select, .pattern-wrap, .pin-pad, .drawer-root, .sheet-backdrop, .sheet')) {
 				return true;
 			}
 			return !atTop();

@@ -99,8 +99,10 @@ class SB_Users {
 			return SB_Auth::error( 'sb_bad_email', 'ایمیل معتبر نیست.', 400 );
 		}
 
+		$generated = false;
 		if ( strlen( $pass ) < 8 ) {
-			$pass = wp_generate_password( 16, true, false );
+			$pass      = wp_generate_password( 16, true, false );
+			$generated = true;
 		}
 
 		if ( username_exists( $login ) || email_exists( $email ) ) {
@@ -112,30 +114,85 @@ class SB_Users {
 			$role = 'subscriber';
 		}
 
-		$user_id = wp_insert_user(
-			array(
-				'user_login'   => $login,
-				'user_email'   => $email,
-				'user_pass'    => $pass,
-				'display_name' => sanitize_text_field( (string) $request->get_param( 'name' ) ),
-				'first_name'   => sanitize_text_field( (string) $request->get_param( 'first_name' ) ),
-				'last_name'    => sanitize_text_field( (string) $request->get_param( 'last_name' ) ),
-				'role'         => $role,
-			)
+		$first_name = sanitize_text_field( (string) $request->get_param( 'first_name' ) );
+		$last_name  = sanitize_text_field( (string) $request->get_param( 'last_name' ) );
+		$display    = sanitize_text_field( (string) $request->get_param( 'display_name' ) );
+		if ( '' === $display ) {
+			$display = sanitize_text_field( (string) $request->get_param( 'name' ) );
+		}
+		if ( '' === $display ) {
+			$display = trim( $first_name . ' ' . $last_name );
+		}
+		if ( '' === $display ) {
+			$display = $login;
+		}
+
+		$data = array(
+			'user_login'   => $login,
+			'user_email'   => $email,
+			'user_pass'    => $pass,
+			'display_name' => $display,
+			'first_name'   => $first_name,
+			'last_name'    => $last_name,
+			'nickname'     => sanitize_text_field( (string) $request->get_param( 'nickname' ) ),
+			'user_url'     => esc_url_raw( (string) $request->get_param( 'website' ) ),
+			'description'  => sanitize_textarea_field( (string) $request->get_param( 'description' ) ),
+			'role'         => $role,
 		);
+
+		$user_id = wp_insert_user( $data );
 
 		if ( is_wp_error( $user_id ) ) {
 			return $user_id;
+		}
+
+		$phone = self::clean_phone( (string) $request->get_param( 'phone' ) );
+		if ( '' === $phone ) {
+			$phone = self::clean_phone( (string) $request->get_param( 'mobile' ) );
+		}
+		if ( '' !== $phone ) {
+			self::save_phone( $user_id, $phone );
+		}
+
+		$notify = (bool) $request->get_param( 'notify' );
+		if ( $notify ) {
+			wp_new_user_notification( $user_id, null, 'user' );
 		}
 
 		SB_Activity::log( 'user_created', 'user', $user_id, 'کاربر ساخته شد: ' . $login );
 
 		return rest_ensure_response(
 			array(
-				'ok'   => true,
-				'user' => self::shape( get_user_by( 'id', $user_id ) ),
+				'ok'               => true,
+				'user'             => self::shape( get_user_by( 'id', $user_id ) ),
+				'generated_password' => $generated ? $pass : '',
+				'message'          => 'کاربر ساخته شد.',
 			)
 		);
+	}
+
+	/**
+	 * پاک‌سازی شماره تلفن.
+	 *
+	 * @param string $value مقدار ورودی.
+	 * @return string
+	 */
+	private static function clean_phone( $value ) {
+		$value = trim( sanitize_text_field( $value ) );
+
+		return '' === $value ? '' : preg_replace( '/[^0-9+\-\s()]/', '', $value );
+	}
+
+	/**
+	 * ذخیره شماره تلفن در متاهای رایج کاربر (ووکامرس و متای ساده).
+	 *
+	 * @param int    $user_id شناسهٔ کاربر.
+	 * @param string $phone   شماره تلفن.
+	 */
+	private static function save_phone( $user_id, $phone ) {
+		update_user_meta( $user_id, 'billing_phone', $phone );
+		update_user_meta( $user_id, 'phone', $phone );
+		update_user_meta( $user_id, 'mobile', $phone );
 	}
 
 	/**
@@ -166,6 +223,25 @@ class SB_Users {
 			$data['last_name'] = sanitize_text_field( (string) $request->get_param( 'last_name' ) );
 		}
 
+		if ( $request->has_param( 'nickname' ) ) {
+			$data['nickname'] = sanitize_text_field( (string) $request->get_param( 'nickname' ) );
+		}
+
+		if ( $request->has_param( 'website' ) ) {
+			$data['user_url'] = esc_url_raw( (string) $request->get_param( 'website' ) );
+		}
+
+		if ( $request->has_param( 'description' ) ) {
+			$data['description'] = sanitize_textarea_field( (string) $request->get_param( 'description' ) );
+		}
+
+		if ( $request->has_param( 'display_name' ) ) {
+			$display = sanitize_text_field( (string) $request->get_param( 'display_name' ) );
+			if ( '' !== $display ) {
+				$data['display_name'] = $display;
+			}
+		}
+
 		$email = sanitize_email( (string) $request->get_param( 'email' ) );
 		if ( '' !== $email ) {
 			if ( ! is_email( $email ) ) {
@@ -194,6 +270,14 @@ class SB_Users {
 
 		if ( is_wp_error( $result ) ) {
 			return $result;
+		}
+
+		if ( $request->has_param( 'phone' ) || $request->has_param( 'mobile' ) ) {
+			$phone = self::clean_phone( (string) $request->get_param( 'phone' ) );
+			if ( '' === $phone ) {
+				$phone = self::clean_phone( (string) $request->get_param( 'mobile' ) );
+			}
+			self::save_phone( $id, $phone );
 		}
 
 		SB_Activity::log( 'user_updated', 'user', $id, 'کاربر ویرایش شد: ' . $user->user_login );
@@ -320,20 +404,26 @@ class SB_Users {
 		}
 
 		return array(
-			'id'         => (int) $user->ID,
-			'login'      => $user->user_login,
-			'name'       => $user->display_name,
-			'email'      => $user->user_email,
-			'role'       => $primary,
-			'role_label' => $label,
-			'roles'      => array_values( $roles ),
-			'avatar'     => get_avatar_url( $user->ID, array( 'size' => 96 ) ),
-			'registered' => $user->user_registered,
-			'posts'      => (int) count_user_posts( $user->ID, 'post' ),
-			'is_self'    => (int) $user->ID === get_current_user_id(),
-			'is_admin'   => self::is_admin_user( $user ),
-			'phone'      => self::phone_of( $user->ID ),
-			'can_edit'   => current_user_can( 'edit_user', $user->ID ),
+			'id'           => (int) $user->ID,
+			'login'        => $user->user_login,
+			'name'         => $user->display_name,
+			'display_name' => $user->display_name,
+			'first_name'   => (string) get_user_meta( $user->ID, 'first_name', true ),
+			'last_name'    => (string) get_user_meta( $user->ID, 'last_name', true ),
+			'nickname'     => (string) get_user_meta( $user->ID, 'nickname', true ),
+			'website'      => $user->user_url,
+			'description'  => (string) $user->description,
+			'email'        => $user->user_email,
+			'role'         => $primary,
+			'role_label'   => $label,
+			'roles'        => array_values( $roles ),
+			'avatar'       => get_avatar_url( $user->ID, array( 'size' => 96 ) ),
+			'registered'   => $user->user_registered,
+			'posts'        => (int) count_user_posts( $user->ID, 'post' ),
+			'is_self'      => (int) $user->ID === get_current_user_id(),
+			'is_admin'     => self::is_admin_user( $user ),
+			'phone'        => self::phone_of( $user->ID ),
+			'can_edit'     => current_user_can( 'edit_user', $user->ID ),
 		);
 	}
 

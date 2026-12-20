@@ -863,29 +863,54 @@
 		UI.sheet({
 			title: 'کاربر جدید',
 			html:
-				'<div class="field"><label>نام کاربری</label><input class="input" id="nu-login" dir="ltr" /></div>' +
-				'<div class="field"><label>ایمیل</label><input class="input" id="nu-email" type="email" dir="ltr" /></div>' +
-				'<div class="field"><label>رمز عبور</label><input class="input" id="nu-pass" type="text" dir="ltr" placeholder="حداقل ۸ کاراکتر" /></div>' +
+				'<div class="field"><label>نام کاربری *</label><input class="input" id="nu-login" dir="ltr" autocomplete="off" /></div>' +
+				'<div class="field"><label>ایمیل *</label><input class="input" id="nu-email" type="email" dir="ltr" autocomplete="off" /></div>' +
+				'<div class="row" style="gap:8px">' +
+				'<div class="field" style="flex:1"><label>نام</label><input class="input" id="nu-first" /></div>' +
+				'<div class="field" style="flex:1"><label>نام خانوادگی</label><input class="input" id="nu-last" /></div>' +
+				'</div>' +
+				'<div class="field"><label>شماره موبایل</label><input class="input" id="nu-phone" type="tel" dir="ltr" inputmode="tel" placeholder="09xxxxxxxxx" /></div>' +
+				'<div class="field"><label>نام نمایشی</label><input class="input" id="nu-display" placeholder="خالی = نام و نام خانوادگی یا نام کاربری" /></div>' +
+				'<div class="field"><label>نام مستعار</label><input class="input" id="nu-nick" /></div>' +
+				'<div class="field"><label>وب‌سایت</label><input class="input" id="nu-website" type="url" dir="ltr" placeholder="https://" /></div>' +
+				'<div class="field"><label>رمز عبور</label><input class="input" id="nu-pass" type="text" dir="ltr" placeholder="حداقل ۸ کاراکتر (خالی = ساخت خودکار)" /></div>' +
 				'<div class="field"><label>نقش</label><select class="select" id="nu-role">' +
 				roles.map(function (role) {
 					return '<option value="' + UI.esc(role.slug) + '">' + UI.esc(role.label) + '</option>';
 				}).join('') +
 				'</select></div>' +
+				'<div class="field"><label>دربارهٔ کاربر</label><textarea class="textarea" id="nu-bio" style="min-height:72px" placeholder="معرفی کوتاه…"></textarea></div>' +
+				'<label class="check-row" style="display:flex;align-items:center;gap:8px;margin:4px 0 12px;font-size:12.5px">' +
+				'<input type="checkbox" id="nu-notify" checked /><span>ارسال ایمیل اطلاع‌رسانی حساب به کاربر</span></label>' +
 				'<button class="btn btn-primary btn-block" id="nu-save">ساخت کاربر</button>',
 			onMount: function (sheet, close) {
-				sheet.querySelector('#nu-save').addEventListener('click', async function () {
+				var saveButton = sheet.querySelector('#nu-save');
+
+				saveButton.addEventListener('click', async function () {
+					saveButton.disabled = true;
 					try {
-						await API.post('/users', {
+						var result = await API.post('/users', {
 							username: sheet.querySelector('#nu-login').value.trim(),
 							email: sheet.querySelector('#nu-email').value.trim(),
 							password: sheet.querySelector('#nu-pass').value,
-							role: sheet.querySelector('#nu-role').value
+							first_name: sheet.querySelector('#nu-first').value.trim(),
+							last_name: sheet.querySelector('#nu-last').value.trim(),
+							phone: sheet.querySelector('#nu-phone').value.trim(),
+							display_name: sheet.querySelector('#nu-display').value.trim(),
+							nickname: sheet.querySelector('#nu-nick').value.trim(),
+							website: sheet.querySelector('#nu-website').value.trim(),
+							description: sheet.querySelector('#nu-bio').value.trim(),
+							role: sheet.querySelector('#nu-role').value,
+							notify: sheet.querySelector('#nu-notify').checked
 						});
 						close();
-						UI.toast('کاربر ساخته شد', 'ok');
+						UI.toast(result && result.generated_password
+							? 'کاربر ساخته شد. رمز موقت: ' + result.generated_password
+							: 'کاربر ساخته شد', 'ok');
 						App.go('users', true);
 					} catch (error) {
 						UI.toast(error.message, 'err');
+						saveButton.disabled = false;
 					}
 				});
 			}
@@ -937,6 +962,18 @@
 				'</select></div>' +
 				'<button class="btn btn-block" id="us-save-role">ذخیره نقش</button>' +
 
+				'<div class="card-title" style="margin-top:18px">' + Icons.svg('users', 17) + ' اطلاعات کاربر</div>' +
+				'<div class="row" style="gap:8px">' +
+				'<div class="field" style="flex:1"><label>نام</label><input class="input" id="us-first" value="' + UI.esc(user.first_name || '') + '" /></div>' +
+				'<div class="field" style="flex:1"><label>نام خانوادگی</label><input class="input" id="us-last" value="' + UI.esc(user.last_name || '') + '" /></div>' +
+				'</div>' +
+				'<div class="field"><label>شماره موبایل</label><input class="input" id="us-phone" type="tel" dir="ltr" inputmode="tel" value="' + UI.esc(user.phone || '') + '" /></div>' +
+				'<div class="field"><label>نام نمایشی</label><input class="input" id="us-display" value="' + UI.esc(user.display_name || user.name || '') + '" /></div>' +
+				'<div class="field"><label>نام مستعار</label><input class="input" id="us-nick" value="' + UI.esc(user.nickname || '') + '" /></div>' +
+				'<div class="field"><label>وب‌سایت</label><input class="input" id="us-website" type="url" dir="ltr" value="' + UI.esc(user.website || '') + '" /></div>' +
+				'<div class="field"><label>دربارهٔ کاربر</label><textarea class="textarea" id="us-bio" style="min-height:72px">' + UI.esc(user.description || '') + '</textarea></div>' +
+				'<button class="btn btn-block" id="us-save-info">ذخیره اطلاعات کاربر</button>' +
+
 				'<div class="field" style="margin-top:16px"><label>رمز عبور جدید (خالی = ارسال پیوند بازیابی)</label>' +
 				'<input class="input" id="us-pass" type="text" dir="ltr" /></div>' +
 				'<button class="btn btn-block" id="us-reset">تغییر / ارسال پیوند</button>' +
@@ -979,6 +1016,30 @@
 						UI.toast(error.message, 'err');
 					}
 				});
+
+				var saveInfo = sheet.querySelector('#us-save-info');
+				if (saveInfo) {
+					saveInfo.addEventListener('click', async function () {
+						saveInfo.disabled = true;
+						try {
+							await API.put('/users/' + user.id, {
+								first_name: sheet.querySelector('#us-first').value.trim(),
+								last_name: sheet.querySelector('#us-last').value.trim(),
+								phone: sheet.querySelector('#us-phone').value.trim(),
+								display_name: sheet.querySelector('#us-display').value.trim(),
+								nickname: sheet.querySelector('#us-nick').value.trim(),
+								website: sheet.querySelector('#us-website').value.trim(),
+								description: sheet.querySelector('#us-bio').value.trim()
+							});
+							UI.toast('اطلاعات کاربر ذخیره شد', 'ok');
+							close();
+							App.go('users', true);
+						} catch (error) {
+							UI.toast(error.message, 'err');
+							saveInfo.disabled = false;
+						}
+					});
+				}
 
 				sheet.querySelector('#us-reset').addEventListener('click', async function () {
 					try {

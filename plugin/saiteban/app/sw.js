@@ -1,26 +1,26 @@
 /* سایت‌بان — سرویس‌ورکر (کش پوسته اپ) */
 'use strict';
 
-var VERSION = 'sb-v22';
+var VERSION = 'sb-v23';
 var SHELL = [
 	'./',
 	'index.html',
-	'css/app.css?v=21',
-	'js/icons.js?v=21',
-	'js/store.js?v=21',
-	'js/ui.js?v=21',
-	'js/image-editor.js?v=21',
-	'js/api.js?v=21',
-	'js/qr.js?v=21',
-	'js/lock.js?v=21',
-	'js/app.js?v=21',
-	'js/views-sale.js?v=21',
-	'js/views-store.js?v=21',
-	'js/editor.js?v=21',
-	'js/views-content.js?v=21',
-	'js/views-system.js?v=21',
-	'js/views-site.js?v=21',
-	'js/views-resanyar.js?v=21',
+	'css/app.css?v=22',
+	'js/icons.js?v=22',
+	'js/store.js?v=22',
+	'js/ui.js?v=22',
+	'js/image-editor.js?v=22',
+	'js/api.js?v=22',
+	'js/qr.js?v=22',
+	'js/lock.js?v=22',
+	'js/app.js?v=22',
+	'js/views-sale.js?v=22',
+	'js/views-store.js?v=22',
+	'js/editor.js?v=22',
+	'js/views-content.js?v=22',
+	'js/views-system.js?v=22',
+	'js/views-site.js?v=22',
+	'js/views-resanyar.js?v=22',
 	'manifest.webmanifest',
 	'icons/icon-192.png'
 ];

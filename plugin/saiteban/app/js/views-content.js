@@ -171,6 +171,24 @@
 		} else {
 			var isTrashView = contentState.status === 'trash';
 
+			// نوار انتخاب بالای فهرست است و با تیک‌خوردن هر مورد، به پایین صفحه
+			// (بالای نوار تب‌ها) می‌چسبد تا روی فهرست بلند از دید خارج نشود.
+			html += '<div class="bulk-bar" id="post-bulk">' +
+				'<label class="bulk-all"><input type="checkbox" id="post-select-all" /><span>انتخاب همه</span></label>' +
+				'<span class="bulk-count" id="post-bulk-count">برای ویرایش یا حذف، موارد را تیک بزنید</span>' +
+				'<div class="bulk-actions">' +
+				'<button type="button" class="btn btn-sm" id="post-bulk-edit" style="display:none">ویرایش</button>' +
+				(isTrashView
+					? '<button type="button" class="btn btn-sm" data-post-bulk="restore">بازگردانی</button>' +
+						'<button type="button" class="btn btn-sm btn-danger" data-post-bulk="delete">حذف قطعی</button>'
+					: '<button type="button" class="btn btn-sm" data-post-bulk="status" data-bulk-status="publish">انتشار</button>' +
+						'<button type="button" class="btn btn-sm" data-post-bulk="status" data-bulk-status="draft">پیش‌نویس</button>' +
+						'<button type="button" class="btn btn-sm" data-post-bulk="trash">زباله‌دان</button>' +
+						'<button type="button" class="btn btn-sm btn-danger" data-post-bulk="delete">حذف قطعی</button>') +
+				'<button type="button" class="btn btn-sm btn-ghost" id="post-bulk-clear">لغو</button>' +
+				'</div>' +
+				'</div>';
+
 			html += '<div class="post-cards">' + data.items.map(function (post) {
 				var excerpt = UI.trim(post.excerpt || '', 110);
 				var badges = '';
@@ -210,21 +228,7 @@
 					'</div>' +
 					'</div>' +
 					'</article>';
-			}).join('') + '</div>' +
-				'<div class="bulk-bar" id="post-bulk">' +
-				'<label class="bulk-all"><input type="checkbox" id="post-select-all" /><span>انتخاب همه</span></label>' +
-				'<span class="bulk-count" id="post-bulk-count">هیچ موردی انتخاب نشده</span>' +
-				'<div class="bulk-actions">' +
-				(isTrashView
-					? '<button type="button" class="btn btn-sm" data-post-bulk="restore">بازگردانی</button>' +
-						'<button type="button" class="btn btn-sm btn-danger" data-post-bulk="delete">حذف قطعی</button>'
-					: '<button type="button" class="btn btn-sm" data-post-bulk="status" data-bulk-status="publish">انتشار</button>' +
-						'<button type="button" class="btn btn-sm" data-post-bulk="status" data-bulk-status="draft">پیش‌نویس</button>' +
-						'<button type="button" class="btn btn-sm" data-post-bulk="trash">زباله‌دان</button>' +
-						'<button type="button" class="btn btn-sm btn-danger" data-post-bulk="delete">حذف قطعی</button>') +
-				'<button type="button" class="btn btn-sm btn-ghost" id="post-bulk-clear">لغو</button>' +
-				'</div>' +
-				'</div>';
+			}).join('') + '</div>';
 
 			if (data.pages > 1) {
 				html += '<div class="pager">' +
@@ -365,6 +369,11 @@
 					bulkBar.querySelectorAll('[data-post-bulk]').forEach(function (button) {
 						button.disabled = ids.length === 0;
 					});
+					var editButton = bulkBar.querySelector('#post-bulk-edit');
+					if (editButton) {
+						editButton.style.display = ids.length === 1 ? '' : 'none';
+						editButton.disabled = ids.length !== 1;
+					}
 				}
 
 				// تیک‌ها، انتخاب همه و دکمه‌های عملیات دسته‌ای با یک شنوندهٔ مشترک
@@ -387,6 +396,15 @@
 				});
 
 				root.addEventListener('click', async function (event) {
+					var editSelected = event.target.closest('#post-bulk-edit');
+					if (editSelected) {
+						var editIds = selectedPostIds();
+						if (editIds.length === 1) {
+							App.go('content/' + editIds[0]);
+						}
+						return;
+					}
+
 					var clear = event.target.closest('#post-bulk-clear');
 					if (clear) {
 						root.querySelectorAll('[data-post-check]').forEach(function (input) {

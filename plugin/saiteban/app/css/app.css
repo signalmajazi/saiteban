@@ -1673,8 +1673,21 @@ html[data-theme="dark"] {
 }
 
 .bulk-bar.has-selection {
+	position: fixed;
+	bottom: calc(68px + var(--safe-bottom));
+	inset-inline: 10px;
+	z-index: 30;
+	max-width: 700px;
+	margin: 0 auto;
 	border-color: var(--brand);
 	background: var(--brand-soft);
+	box-shadow: 0 -8px 28px rgba(15, 23, 42, .18);
+	backdrop-filter: blur(10px);
+	-webkit-backdrop-filter: blur(10px);
+}
+
+.bulk-bar.has-selection + .post-cards {
+	padding-bottom: 96px;
 }
 
 .bulk-all {
@@ -3834,7 +3847,9 @@ body.drawer-open { overflow: hidden; }
 .drawer-body {
 	flex: 1;
 	overflow-y: auto;
+	overscroll-behavior: contain;
 	-webkit-overflow-scrolling: touch;
+	touch-action: pan-y;
 	padding: 6px 10px 22px;
 }
 

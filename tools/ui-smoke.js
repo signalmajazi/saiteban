@@ -274,9 +274,15 @@ function payloadFor(url) {
 }
 
 window.__requests = [];
+window.__requestsMeta = [];
 
-window.fetch = function (url) {
+window.fetch = function (url, options) {
 	window.__requests.push(String(url));
+	window.__requestsMeta.push({
+		url: String(url),
+		method: (options && options.method) || 'GET',
+		body: options && options.body ? String(options.body) : ''
+	});
 	const text = JSON.stringify(payloadFor(String(url)));
 
 	return Promise.resolve({
@@ -580,6 +586,25 @@ function check(label, condition) {
 	check('منو وبلاگ را جدا دارد', !!doc.querySelector('.drawer [href="#/content?type=blog"]'));
 	check('منو قالب‌ها را جدا دارد', !!doc.querySelector('.drawer [href="#/themes"]'));
 	check('منو کاربران را دارد', !!doc.querySelector('.drawer [href="#/users"]'));
+	check('کشوی منو کشیدن به پایین برای بستن دارد', fs.readFileSync(path.join(APP, 'js', 'app.js'), 'utf8').indexOf('endDrawerDrag') > -1);
+	check('اسکرول داخلی کشو از صفحهٔ پشت جدا شده', /\.drawer-body\s*\{[^}]*overscroll-behavior:\s*contain/.test(fs.readFileSync(path.join(APP, 'css', 'app.css'), 'utf8')));
+	// کشیدن داخل منو نباید تازه‌سازی صفحه را فعال کند و باید کشو را ببندد.
+	var drawerNode = doc.querySelector('.drawer-root');
+	if (drawerNode) {
+		var tstart = new window.Event('touchstart', { bubbles: true, cancelable: true });
+		tstart.touches = [{ clientX: 100, clientY: 100 }];
+		drawerNode.dispatchEvent(tstart);
+		var tmove = new window.Event('touchmove', { bubbles: true, cancelable: true });
+		tmove.touches = [{ clientX: 100, clientY: 230 }];
+		drawerNode.dispatchEvent(tmove);
+		await wait(30);
+		check('کشیدن به پایین داخل منو، تازه‌سازی صفحه را فعال نمی‌کند', !doc.querySelector('.ptr'));
+		var tend = new window.Event('touchend', { bubbles: true });
+		tend.touches = [];
+		drawerNode.dispatchEvent(tend);
+		await wait(60);
+		check('کشیدن به پایین کشوی منو را می‌بندد', !doc.querySelector('.drawer-root.open'));
+	}
 	var drawerClose = doc.querySelector('.drawer [data-drawer-close]');
 	if (drawerClose) {
 		drawerClose.dispatchEvent(new window.Event('click', { bubbles: true }));
@@ -598,19 +623,35 @@ function check(label, condition) {
 	check('وبلاگ نوع سفارشی خودش را باز می‌کند', app.querySelector('.type-tabs .type-tab.active') &&
 		app.querySelector('.type-tabs .type-tab.active').getAttribute('data-type') === 'blog');
 	check('کارت وبلاگ و تیک انتخاب دارد', !!app.querySelector('.post-card [data-post-check]'));
+	check('نوار عملیات بالای فهرست نوشته‌هاست', app.innerHTML.indexOf('id="post-bulk"') > -1 &&
+		app.innerHTML.indexOf('id="post-bulk"') < app.innerHTML.indexOf('class="post-cards"'));
 
 	var selectAll = app.querySelector('#post-select-all');
 	check('نوار عملیات دسته‌ای و انتخاب همه هست', !!selectAll && !!app.querySelector('#post-bulk'));
 	if (selectAll) {
+		var singleCheck = app.querySelector('[data-post-check]');
+		singleCheck.checked = true;
+		singleCheck.dispatchEvent(new window.Event('change', { bubbles: true }));
+		check('نوار عملیات با تیک‌زدن به حالت چسبان می‌رود', app.querySelector('#post-bulk').classList.contains('has-selection'));
+		check('دکمه ویرایش برای انتخاب تکی دیده می‌شود', app.querySelector('#post-bulk-edit').style.display !== 'none');
+		check('دکمه‌های دسته‌ای با انتخاب تکی فعال‌اند', !app.querySelector('[data-post-bulk="trash"]').disabled);
+		singleCheck.checked = false;
+		singleCheck.dispatchEvent(new window.Event('change', { bubbles: true }));
+		check('برداشتن تیک نوار را برمی‌گرداند', !app.querySelector('#post-bulk').classList.contains('has-selection') &&
+			app.querySelector('#post-bulk-edit').style.display === 'none');
+
 		selectAll.checked = true;
 		selectAll.dispatchEvent(new window.Event('change', { bubbles: true }));
 		check('انتخاب همه همه تیک‌ها را می‌زند', app.querySelectorAll('[data-post-check]:checked').length === 2);
 		check('شمارنده انتخاب درست است', app.querySelector('#post-bulk-count').textContent.indexOf(window.UI.num(2)) > -1);
 		check('دکمه‌های دسته‌ای فعال شدند', !app.querySelector('[data-post-bulk="trash"]').disabled);
+		check('دکمه ویرایش با انتخاب چندتایی پنهان است', app.querySelector('#post-bulk-edit').style.display === 'none');
 		app.querySelector('#post-bulk-clear').dispatchEvent(new window.Event('click', { bubbles: true }));
 		check('لغو انتخاب تیک‌ها را برمی‌دارد', app.querySelectorAll('[data-post-check]:checked').length === 0);
 		check('دکمه‌های دسته‌ای بی‌انتخاب غیرفعال‌اند', app.querySelector('[data-post-bulk="trash"]').disabled);
 	}
+	var appCssEarly = fs.readFileSync(path.join(APP, 'css', 'app.css'), 'utf8');
+	check('نوار انتخابِ فعال در پایین صفحه چسبان است', /\.bulk-bar\.has-selection\s*\{[^}]*position:\s*fixed/.test(appCssEarly));
 	check('دکمه تکثیر روی نوشته‌ها نیست', !app.querySelector('[data-dup-post]'));
 
 	await go('#/content?type=page&status=trash');
@@ -627,11 +668,45 @@ function check(label, condition) {
 	check('شمارش کل کاربران درست است', app.querySelector('.users-summary').textContent.indexOf(window.UI.num(130)) > -1);
 	check('نشان مدیر کنار کاربر مدیر است', !!app.querySelector('.user-row .pill.ok'));
 	check('فیلتر نقش و جست‌وجو هست', !!app.querySelector('#users-role-filter') && !!app.querySelector('#users-search'));
+
+	// فرم کاربر جدید باید همه فیلدهای کاربری وردپرس و شماره موبایل را داشته باشد.
+	var newUserBtn = app.querySelector('#new-user');
+	if (newUserBtn) {
+		newUserBtn.dispatchEvent(new window.Event('click', { bubbles: true }));
+		await wait(200);
+		['nu-login', 'nu-email', 'nu-first', 'nu-last', 'nu-phone', 'nu-display', 'nu-nick', 'nu-website', 'nu-pass', 'nu-role', 'nu-bio', 'nu-notify']
+			.forEach(function (id) {
+				check('فیلد کاربر جدید ' + id + ' هست', !!doc.querySelector('#sheet-host #' + id));
+			});
+		var fill = {
+			'nu-login': 'newuser', 'nu-email': 'new@example.test', 'nu-first': 'سارا', 'nu-last': 'محمدی',
+			'nu-phone': '09121234567', 'nu-display': 'سارا محمدی', 'nu-nick': 'سارا', 'nu-website': 'https://example.test',
+			'nu-pass': 'secret1234', 'nu-bio': 'نویسنده'
+		};
+		Object.keys(fill).forEach(function (id) {
+			var node = doc.querySelector('#sheet-host #' + id);
+			if (node) {
+				node.value = fill[id];
+			}
+		});
+		var saveNew = doc.querySelector('#sheet-host #nu-save');
+		if (saveNew) {
+			saveNew.dispatchEvent(new window.Event('click', { bubbles: true }));
+			await wait(200);
+		}
+		var createCall = window.__requestsMeta.filter(function (item) {
+			return item.method === 'POST' && /\/users(\?|$)/.test(item.url);
+		})[0];
+		check('درخواست ساخت کاربر با همه فیلدها رفته', !!createCall &&
+			createCall.body.indexOf('09121234567') > -1 && createCall.body.indexOf('secret1234') > -1 &&
+			createCall.body.indexOf('new@example.test') > -1);
+	}
 	var adminRow = app.querySelector('.user-row[data-user="1"]');
 	if (adminRow) {
 		adminRow.dispatchEvent(new window.Event('click', { bubbles: true }));
 		await wait(250);
 		check('پنجره کاربر فرم ایمیل دارد', !!doc.querySelector('#sheet-host #us-mail-send'));
+		check('فرم ویرایش مشخصات کاربر هست', !!doc.querySelector('#sheet-host #us-phone') && !!doc.querySelector('#sheet-host #us-save-info'));
 		check('پیامک و تماس برای کاربر با شماره هست', !!doc.querySelector('#sheet-host a[href^="sms:"]') && !!doc.querySelector('#sheet-host a[href^="tel:"]'));
 		var userBackdrop = doc.querySelector('#sheet-host .sheet-backdrop');
 		if (userBackdrop) {
