@@ -3,7 +3,7 @@
  * Plugin Name: سایت‌بان | Siteban
  * Plugin URI:  https://zhaket.com/
  * Description: مدیریت سایت وردپرس از گوشی؛ اپلیکیشن اندروید (APK) و وب نصب‌شدنی با آدرس سایت، کد اتصال و قفل پین/الگو/بیومتریک. بدون سرور واسط.
- * Version:     2.18.0
+ * Version:     2.18.1
  * Requires at least: 6.4
  * Requires PHP: 8.1
  * Author:      signalmajazi
@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'SAITEBAN_VERSION', '2.18.0' );
+define( 'SAITEBAN_VERSION', '2.18.1' );
 define( 'SAITEBAN_MIN_WP', '6.4' );
 define( 'SAITEBAN_MIN_PHP', '8.1' );
 define( 'SAITEBAN_FILE', __FILE__ );

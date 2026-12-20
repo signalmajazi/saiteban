@@ -4,7 +4,7 @@ Tags: mobile app, pwa, woocommerce, admin, remote management
 Requires at least: 6.4
 Tested up to: 6.9
 Requires PHP: 8.1
-Stable tag: 2.18.0
+Stable tag: 2.18.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -67,6 +67,9 @@ License URI: https://www.gnu.org/licenses/gpl-2.0.html
 نه. تا وقتی توکن محصول تنظیم نشده، همه امکانات آزاد است. بعد از تنظیم توکن هم «حالت نمایشی» در تنظیمات، لایسنس را برای تست و بررسی نادیده می‌گیرد.
 
 == Changelog ==
+
+= 2.18.1 =
+* آیکون سفارشی از منوی «سایت‌بان» در پیشخوان وردپرس حذف شد.
 
 = 2.18.0 =
 * آیکون نرم‌افزار با تصویر جدید جایگزین شد: آیکون اپ وب، آیکون گرد اندروید، آیکون تطبیقی اندروید و آیکون منوی پیشخوان وردپرس.

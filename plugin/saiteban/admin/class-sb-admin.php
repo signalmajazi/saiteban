@@ -57,7 +57,7 @@ class SB_Admin {
 			'manage_options',
 			self::SLUG,
 			array( __CLASS__, 'render_dashboard' ),
-			SAITEBAN_URL . 'admin/icon.png',
+			'',
 			58
 		);
 
