@@ -58,8 +58,8 @@ class SB_Config {
 				array( 'slug' => 'all', 'label' => 'همه رویدادها' ),
 			),
 			'license_toggle' => array(
-				'demo'     => ! empty( SB_Settings::get( 'license' )['demo'] ),
-				'enforced' => ! empty( SB_Settings::get( 'license' )['enforced'] ),
+				'demo'     => ! SB_License::rtl_loaded() && ! SB_License::rtl_required() && ! empty( SB_Settings::get( 'license' )['demo'] ),
+				'enforced' => ! SB_License::rtl_loaded() && ! SB_License::rtl_required() && ! empty( SB_Settings::get( 'license' )['enforced'] ),
 			),
 			'max_devices'        => (int) SB_Settings::get( 'max_devices', 3 ),
 			'purchase_url'       => (string) SB_Settings::get( 'purchase_url', 'https://zhaket.com/' ),

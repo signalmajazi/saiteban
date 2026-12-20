@@ -323,7 +323,11 @@ class SB_REST {
 		);
 
 		if ( 'read' !== $scope && ! $exempt && SB_License::is_blocking() ) {
-			return SB_Auth::error( 'sb_license_required', 'برای تغییر سایت، لایسنس را فعال کنید یا حالت نمایشی را روشن بگذارید.', 402 );
+			$license_message = SB_License::rtl_loaded()
+				? 'برای تغییر سایت، لایسنس راست‌چین باید فعال باشد.'
+				: 'برای تغییر سایت، لایسنس را فعال کنید یا حالت نمایشی را روشن بگذارید.';
+
+			return SB_Auth::error( 'sb_license_required', $license_message, 402 );
 		}
 
 		SB_Activity::set_device( $device );

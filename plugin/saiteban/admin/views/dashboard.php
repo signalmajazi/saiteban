@@ -52,6 +52,8 @@ $license_label = 'بدون لایسنس';
 if ( ! empty( $license['valid'] ) ) {
 	$license_class = 'ok';
 	$license_label = 'معتبر';
+} elseif ( ! empty( $license['rtl_loaded'] ) || ! empty( $license['rtl_required'] ) ) {
+	$license_label = 'لایسنس راست‌چین غیرفعال';
 } elseif ( ! empty( $license['demo'] ) ) {
 	$license_class = 'brand';
 	$license_label = 'حالت نمایشی';

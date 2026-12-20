@@ -3,7 +3,7 @@
  * Plugin Name: سایت‌بان | Siteban
  * Plugin URI:  https://zhaket.com/
  * Description: مدیریت سایت وردپرس از گوشی؛ اپلیکیشن اندروید (APK) و وب نصب‌شدنی با آدرس سایت، کد اتصال و قفل پین/الگو/بیومتریک. بدون سرور واسط.
- * Version:     2.18.1
+ * Version:     2.19.0
  * Requires at least: 6.4
  * Requires PHP: 8.1
  * Author:      signalmajazi
@@ -21,7 +21,21 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'SAITEBAN_VERSION', '2.18.1' );
+/*
+ * لایسنس راست‌چین.
+ * فایل لایسنس باید بدون تغییر و بدون کدگذاری، در ریشه افزونه و کنار همین فایل بماند.
+ * این بخش پیش از هر کد وابسته به لایسنس اجرا می‌شود تا کلاس لایسنس در دسترس باشد.
+ */
+$rtlLicenseFilePath = __DIR__ . DIRECTORY_SEPARATOR . 'RTL_License_9aa903b443b18662.php';
+
+if ( is_file( $rtlLicenseFilePath ) ) {
+	require_once $rtlLicenseFilePath;
+}
+
+// این نسخه با لایسنس راست‌چین منتشر می‌شود؛ حتی نبودن فایل لایسنس یعنی قفل.
+define( 'SAITEBAN_RTL_LICENSE', true );
+
+define( 'SAITEBAN_VERSION', '2.19.0' );
 define( 'SAITEBAN_MIN_WP', '6.4' );
 define( 'SAITEBAN_MIN_PHP', '8.1' );
 define( 'SAITEBAN_FILE', __FILE__ );
@@ -62,6 +76,7 @@ if ( ! $saiteban_wp_ok || ! $saiteban_php_ok ) {
 	return;
 }
 
+require_once SAITEBAN_DIR . 'includes/sb-loader.php';
 require_once SAITEBAN_DIR . 'includes/compat.php';
 require_once SAITEBAN_DIR . 'includes/class-sb-logger.php';
 require_once SAITEBAN_DIR . 'includes/class-sb-safe.php';
@@ -129,6 +144,10 @@ function saiteban_boot() {
 	foreach ( $parts as $label => $callback ) {
 		SB_Safe::guard( $label, $callback );
 	}
+
+	SB_Safe::guard( 'license_notice', static function () {
+		add_action( 'admin_notices', array( 'SB_License', 'admin_notice' ) );
+	} );
 
 	SB_Safe::guard( 'rest', static function () {
 		add_action( 'rest_api_init', array( 'SB_REST', 'register_routes' ) );

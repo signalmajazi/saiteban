@@ -744,6 +744,12 @@ class SB_Admin {
 				break;
 
 			case 'license_mode':
+				if ( SB_License::rtl_loaded() || SB_License::rtl_required() ) {
+					self::flash( 'لایسنس این نسخه از طریق راست‌چین مدیریت می‌شود.', 'error' );
+					$redirect = admin_url( 'admin.php?page=' . self::SLUG_SETTINGS );
+					break;
+				}
+
 				$demo     = isset( $_POST['license_demo'] ) ? 1 : 0;
 				$enforced = isset( $_POST['license_enforced'] ) ? 1 : 0;
 

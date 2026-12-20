@@ -11,7 +11,27 @@ ZIP="$OUT/$SLUG.zip"
 mkdir -p "$OUT"
 rm -f "$ZIP"
 
-cd "$ROOT/plugin"
+# بسته از روی یک کپی موقت ساخته می‌شود تا فایل‌های کدگذاری‌شده فقط داخل بسته باشند.
+# سورس مخزن خوانا می‌ماند و فایل لایسنس راست‌چین دست‌نخورده و بدون کدگذاری می‌ماند.
+STAGE="$(mktemp -d)"
+trap 'rm -rf "$STAGE"' EXIT
+
+cp -a "$ROOT/plugin/$SLUG" "$STAGE/$SLUG"
+rm -rf "$STAGE/$SLUG/.git" "$STAGE/$SLUG/node_modules"
+
+# حذف فایل‌های اضافه‌ای که نباید داخل بسته باشند (مثل map‌های سورس).
+find "$STAGE/$SLUG" \( -name '*.map' -o -name '.DS_Store' \) -type f -delete 2>/dev/null || true
+
+if [ -f "$ROOT/tools/encode-php.py" ]; then
+	ENCODE_ARGS=("$STAGE/$SLUG")
+	PHP_BIN="${PHP_BIN:-$(command -v php || true)}"
+	if [ -n "$PHP_BIN" ]; then
+		ENCODE_ARGS+=(--php "$PHP_BIN")
+	fi
+	python3 "$ROOT/tools/encode-php.py" "${ENCODE_ARGS[@]}"
+fi
+
+cd "$STAGE"
 if command -v zip >/dev/null 2>&1; then
 	# -9 بهترین فشرده‌سازی؛ نصب و به‌روزرسانی روی هاست کند سریع‌تر تمام می‌شود.
 	zip -qr9 "$ZIP" "$SLUG" -x "*.DS_Store" "*/node_modules/*" "*.git*" "*.map"

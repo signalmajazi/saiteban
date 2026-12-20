@@ -208,9 +208,19 @@ $module_labels = array(
 	</form>
 
 	<div class="sb-card">
-		<h2>لایسنس ژاکت</h2>
+		<h2>لایسنس راست‌چین</h2>
 
-		<?php if ( ! $license['product_configured'] ) : ?>
+		<?php if ( ! empty( $license['rtl_loaded'] ) || ! empty( $license['rtl_required'] ) ) : ?>
+			<p>
+				وضعیت:
+				<strong class="<?php echo ! empty( $license['rtl_active'] ) ? 'sb-ok' : 'sb-bad'; ?>">
+					<?php echo ! empty( $license['rtl_active'] ) ? 'فعال' : 'غیرفعال'; ?>
+				</strong>
+			</p>
+			<?php if ( ! empty( $license['message'] ) ) : ?>
+				<p class="sb-muted"><?php echo esc_html( $license['message'] ); ?></p>
+			<?php endif; ?>
+		<?php elseif ( ! $license['product_configured'] ) : ?>
 			<p class="sb-muted">این نسخه به محصول ژاکت متصل نیست و لایسنس لازم ندارد (حالت توسعه).</p>
 		<?php else : ?>
 			<p>
@@ -248,6 +258,7 @@ $module_labels = array(
 		</form>
 	</div>
 
+	<?php if ( empty( $license['rtl_loaded'] ) && empty( $license['rtl_required'] ) ) : ?>
 	<div class="sb-card">
 		<h2>حالت لایسنس و تست</h2>
 		<p class="sb-muted">
@@ -273,4 +284,5 @@ $module_labels = array(
 			<button type="submit" class="button button-primary">ذخیره حالت</button>
 		</form>
 	</div>
+	<?php endif; ?>
 </div>
