@@ -20,3 +20,7 @@ android/app/src/main/assets/www/
 # پیوست‌های کاربر (نباید در مخزن بروند)
 uploads/
 !plugin/saiteban/apk/*.apk
+
+# خروجی‌های میانی ساخت راهنما
+__pycache__/
+outputs/assets/*.docx
