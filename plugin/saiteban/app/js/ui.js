@@ -313,26 +313,53 @@
 					}
 
 					list.innerHTML = '<div class="media-grid">' + items.map(function (item) {
-						var src = item.thumb || item.url || UI.placeholder;
+						var src = item.url || item.thumb || UI.placeholder;
 						var active = chosen.some(function (row) { return Number(row.id) === Number(item.id); });
 
 						return '<button type="button" class="media-item' + (active ? ' picked' : '') + '" data-pick="' + Number(item.id) + '">' +
 							'<img src="' + UI.esc(src) + '" alt="' + UI.esc(item.title || '') + '" loading="lazy" />' +
 							(active ? '<span class="pick-badge">' + Icons.svg('check', 14) + '</span>' : '') +
 							'</button>';
-					}).join('') + '</div>';
+					}).join('') + '</div>' +
+					(pages > 1
+						? '<div class="pager">' +
+							'<span class="tiny muted">صفحه ' + UI.num(page) + ' از ' + UI.num(pages) + '</span>' +
+							(page < pages
+								? '<button type="button" class="btn btn-sm" id="mp-more">نمایش بیشتر</button>'
+								: '') +
+							'</div>'
+						: '');
 				}
 
-				function load(term) {
-					list.innerHTML = UI.loading('در حال بارگذاری تصاویر…');
+				var page = 1;
+				var pages = 1;
+				var lastTerm = '';
 
-					var query = { per_page: Math.min(Number(options.perPage) || 60, 60), mime: 'image' };
+				function load(term, more) {
+					lastTerm = term || '';
+
+					if (!more) {
+						page = 1;
+						cache = [];
+						list.innerHTML = UI.loading('در حال بارگذاری تصاویر…');
+					}
+
+					var query = { per_page: Math.min(Number(options.perPage) || 60, 60), page: page, mime: 'image' };
 					if (term) {
 						query.search = term;
 					}
 
 					API.get('/media', query).then(function (data) {
-						render(data.items || []);
+						pages = Math.max(1, Number(data.pages) || 1);
+						var items = data.items || [];
+
+						if (more) {
+							cache = cache.concat(items);
+						} else {
+							cache = items;
+						}
+
+						render(cache);
 					}).catch(function (error) {
 						list.innerHTML = UI.empty('🖼', error.message || 'بارگذاری تصاویر نشد.');
 					});
@@ -341,10 +368,16 @@
 				load('');
 
 				search.addEventListener('input', UI.debounce(function () {
-					load(search.value.trim());
+					load(search.value.trim(), false);
 				}, 350));
 
 				list.addEventListener('click', function (event) {
+					if (event.target.closest('#mp-more')) {
+						page++;
+						load(lastTerm, true);
+						return;
+					}
+
 					var target = event.target.closest('[data-pick]');
 					if (!target) {
 						return;

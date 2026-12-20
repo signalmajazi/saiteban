@@ -901,7 +901,7 @@
 
 			'<div class="card">' +
 			'<div class="card-title">لاگ خطا<span class="link" data-goto="logs">مشاهده</span></div>' +
-			'<div class="tiny muted">' + (env.has_debug_log ? 'فایل debug.log موجود است.' : 'فایلی ثبت نشده؛ WP_DEBUG_LOG خاموش است.') + '</div>' +
+			'<div class="tiny muted">' + (env.has_debug_log ? 'لاگ خطا فعال است و خطاها داخل پوشه آپلودها ثبت می‌شوند.' : 'لاگ داخلی افزونه فعال است و از این پس خطاها اینجا ثبت می‌شوند.') + '</div>' +
 			'</div>';
 
 		return {

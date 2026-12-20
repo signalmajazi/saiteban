@@ -865,7 +865,8 @@ html[data-theme="dark"] {
 .media-item img {
 	width: 100%;
 	height: 100%;
-	object-fit: cover;
+	object-fit: contain;
+	background: var(--surface-2);
 }
 
 .media-item .ext {
@@ -1576,7 +1577,7 @@ html[data-theme="dark"] {
 .post-card-thumb img {
 	width: 100%;
 	height: 100%;
-	object-fit: cover;
+	object-fit: contain;
 }
 
 .post-card-thumb .ph {
@@ -1925,7 +1926,7 @@ html[data-theme="dark"] {
 .featured-preview img {
 	width: 100%;
 	height: 100%;
-	object-fit: cover;
+	object-fit: contain;
 }
 
 .featured-empty {
@@ -3970,4 +3971,223 @@ html[data-theme="dark"] .dash-feature {
 
 html[data-theme="dark"] .drawer {
 	box-shadow: -12px 0 32px rgba(0, 0, 0, .55);
+}
+
+/* ---------- شمارش معکوس ارسال بعدی ---------- */
+.ry-countdown {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 2px 0 12px;
+	padding: 10px 12px;
+	border-radius: 14px;
+	background: var(--brand-soft);
+	color: var(--brand-strong, var(--brand));
+	font-size: 12.5px;
+	font-weight: 600;
+	direction: rtl;
+}
+
+.ry-countdown svg {
+	flex: none;
+}
+
+.ry-countdown strong {
+	font-variant-numeric: tabular-nums;
+	direction: rtl;
+	unicode-bidi: embed;
+}
+
+.ry-countdown.due {
+	background: var(--surface-2);
+	color: var(--muted);
+}
+
+/* ---------- صفحه قفل و رمز: بازطراحی ---------- */
+.auth-wrap .lock-body {
+	width: 100%;
+	background: var(--surface);
+	border: 1px solid var(--line);
+	border-radius: 30px;
+	padding: 30px 18px 24px;
+	box-shadow: 0 18px 44px rgba(15, 23, 42, .10);
+	gap: 2px;
+}
+
+body.lock-screen .auth-wrap {
+	max-width: 460px;
+	width: 100%;
+	min-height: 100vh;
+	min-height: 100dvh;
+	padding: 22px 16px calc(22px + var(--safe-bottom));
+}
+
+.auth-wrap .lock-head {
+	margin-bottom: 14px;
+}
+
+.auth-wrap .lock-avatar {
+	width: 88px;
+	height: 88px;
+	border-radius: 28px;
+	margin-bottom: 16px;
+	background: linear-gradient(135deg, var(--brand-soft), var(--surface-2));
+	border: 1px solid color-mix(in srgb, var(--brand) 24%, var(--line));
+	color: var(--brand);
+	box-shadow: 0 12px 30px rgba(15, 118, 110, .18);
+}
+
+.auth-wrap .lock-avatar svg {
+	width: 40px;
+	height: 40px;
+}
+
+.auth-wrap .lock-head h2 {
+	font-size: 22px;
+	font-weight: 800;
+	margin-bottom: 6px;
+}
+
+.auth-wrap .lock-sub {
+	font-size: 13px;
+	line-height: 1.7;
+}
+
+.auth-wrap .pin-dots {
+	gap: 14px;
+	margin: 12px 0;
+}
+
+.auth-wrap .pin-dots span {
+	width: 15px;
+	height: 15px;
+	border-width: 2px;
+}
+
+.auth-wrap .pin-error {
+	min-height: 36px;
+	font-size: 12.5px;
+	margin-bottom: 10px;
+	line-height: 1.7;
+}
+
+.auth-wrap .pin-pad {
+	max-width: 330px;
+	gap: 12px;
+}
+
+.auth-wrap .pin-pad button {
+	height: 66px;
+	border-radius: 20px;
+	font-size: 25px;
+	font-weight: 700;
+	background: var(--surface-2);
+	border-color: transparent;
+}
+
+.auth-wrap .pin-pad button:active {
+	background: var(--brand-soft);
+	transform: scale(.96);
+}
+
+.auth-wrap .pin-pad .pin-fn {
+	background: transparent;
+	color: var(--muted);
+}
+
+.auth-wrap .pin-pad .pin-ok {
+	border-radius: 20px;
+	height: 52px;
+	font-size: 16px;
+}
+
+.auth-wrap .pattern-wrap {
+	max-width: 330px;
+}
+
+.auth-wrap .lock-foot {
+	margin-top: 16px;
+	width: 100%;
+	padding-bottom: 0;
+}
+
+.auth-wrap .lock-foot .btn {
+	width: 100%;
+	max-width: 330px;
+	min-width: 0;
+}
+
+.auth-wrap .lock-options {
+	max-width: 340px;
+	margin-inline: auto;
+}
+
+@media (max-height: 640px) {
+	.auth-wrap .lock-body {
+		padding: 20px 14px 16px;
+	}
+	.auth-wrap .lock-avatar {
+		width: 68px;
+		height: 68px;
+		border-radius: 22px;
+		margin-bottom: 10px;
+	}
+	.auth-wrap .pin-pad button {
+		height: 56px;
+	}
+}
+
+/* ---------- تازه‌سازی: چرخش دکمه و کشیدن به پایین ---------- */
+.icon-btn.spinning svg {
+	animation: sb-spin .8s linear infinite;
+}
+
+@keyframes sb-spin {
+	to { transform: rotate(360deg); }
+}
+
+.ptr {
+	position: fixed;
+	top: calc(8px + var(--safe-top));
+	left: 50%;
+	z-index: 60;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 14px;
+	border-radius: 999px;
+	background: var(--surface);
+	border: 1px solid var(--line);
+	box-shadow: 0 10px 26px rgba(15, 23, 42, .12);
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--muted);
+	transform: translate(-50%, -54px);
+	transition: background .15s, color .15s, box-shadow .15s;
+	pointer-events: none;
+	white-space: nowrap;
+}
+
+.ptr-dot {
+	display: grid;
+	place-items: center;
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
+	background: var(--brand-soft);
+	color: var(--brand);
+}
+
+.ptr.ready {
+	color: var(--brand);
+	border-color: color-mix(in srgb, var(--brand) 35%, var(--line));
+}
+
+.ptr.ready .ptr-dot svg {
+	transform: rotate(180deg);
+	transition: transform .2s;
+}
+
+.ptr.loading .ptr-dot svg {
+	animation: sb-spin .8s linear infinite;
 }

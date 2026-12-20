@@ -597,6 +597,8 @@
 	 * نیست. برای همین هم اسکرول‌کننده واقعی پیدا می‌شود و هم چند بار
 	 * (بلافاصله، بعد از رسم و کمی بعد) صفر می‌شود.
 	 */
+	App.scrollTop = scrollToTop;
+
 	function scrollToTop() {
 		function reset() {
 			try {
@@ -774,20 +776,150 @@
 	};
 
 	App.refresh = async function (silent) {
+		if (App.refreshing) {
+			return;
+		}
+
+		App.refreshing = true;
+
+		// همهٔ کش‌ها پاک می‌شوند تا دادهٔ تازه از سایت گرفته شود.
+		API.clearCache();
 		App.session = null;
 		App.lastDash = null;
 
-		if (!silent) {
-			try {
-				App.session = await API.get('/me');
-			} catch (error) {
-				handleLost(error);
-				return;
+		var buttons = document.querySelectorAll('[data-action="refresh"]');
+		buttons.forEach(function (button) {
+			button.classList.add('spinning');
+		});
+
+		try {
+			await render();
+
+			if (!silent) {
+				UI.toast('اطلاعات به‌روز شد', 'ok');
+			}
+		} catch (error) {
+			if (!silent) {
+				UI.toast(error.message || 'به‌روزرسانی انجام نشد', 'err');
+			}
+		} finally {
+			App.refreshing = false;
+			document.querySelectorAll('[data-action="refresh"]').forEach(function (button) {
+				button.classList.remove('spinning');
+			});
+		}
+	};
+
+	/* ---------- کشیدن به پایین برای تازه‌سازی ---------- */
+
+	(function setupPullToRefresh() {
+		var THRESHOLD = 72;
+		var startY = 0;
+		var pulling = false;
+		var distance = 0;
+		var indicator = null;
+
+		function atTop() {
+			var y = window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
+			return y <= 0;
+		}
+
+		function blocked(target) {
+			if (App.locked || !API.site || App.refreshing) {
+				return true;
+			}
+			if (target && target.closest && target.closest('input, textarea, select, .pattern-wrap, .pin-pad')) {
+				return true;
+			}
+			return !atTop();
+		}
+
+		function ensureIndicator() {
+			if (indicator && document.body.contains(indicator)) {
+				return indicator;
+			}
+			indicator = document.createElement('div');
+			indicator.className = 'ptr';
+			indicator.setAttribute('aria-hidden', 'true');
+			indicator.innerHTML =
+				'<span class="ptr-dot">' + Icons.svg('refresh', 16) + '</span>' +
+				'<span class="ptr-text">برای تازه‌سازی بکشید</span>';
+			document.body.appendChild(indicator);
+			return indicator;
+		}
+
+		function paint(ready) {
+			var el = ensureIndicator();
+			var text = el.querySelector('.ptr-text');
+
+			el.style.transform = 'translate(-50%, ' + Math.max(-54, Math.min(0, distance - 54)) + 'px)';
+			el.classList.toggle('ready', ready);
+
+			if (text) {
+				text.textContent = ready ? 'برای تازه‌سازی رها کنید' : 'برای تازه‌سازی بکشید';
 			}
 		}
 
-		await render();
-	};
+		function reset() {
+			pulling = false;
+			distance = 0;
+			if (indicator) {
+				indicator.classList.remove('ready', 'loading');
+				indicator.style.transform = 'translate(-50%, -54px)';
+			}
+		}
+
+		document.addEventListener('touchstart', function (event) {
+			if (event.touches.length !== 1 || blocked(event.target)) {
+				pulling = false;
+				return;
+			}
+			startY = event.touches[0].clientY;
+			pulling = true;
+			distance = 0;
+		}, { passive: true });
+
+		document.addEventListener('touchmove', function (event) {
+			if (!pulling) {
+				return;
+			}
+			if (event.touches.length !== 1 || !atTop()) {
+				reset();
+				return;
+			}
+			var delta = event.touches[0].clientY - startY;
+			if (delta <= 0) {
+				reset();
+				return;
+			}
+			distance = Math.min(120, delta * 0.6);
+			if (distance > 6 && event.cancelable) {
+				event.preventDefault();
+			}
+			paint(distance >= THRESHOLD);
+		}, { passive: false });
+
+		function finish() {
+			if (!pulling) {
+				return;
+			}
+			var ready = distance >= THRESHOLD;
+			reset();
+
+			if (ready) {
+				var el = ensureIndicator();
+				el.classList.add('loading');
+				App.refresh(true).then(function () {
+					el.classList.remove('loading');
+				}, function () {
+					el.classList.remove('loading');
+				});
+			}
+		}
+
+		document.addEventListener('touchend', finish, { passive: true });
+		document.addEventListener('touchcancel', reset, { passive: true });
+	})();
 
 	// خطاهایی که یعنی کلید این دستگاه دیگر روی سایت معتبر نیست.
 	var HARD_AUTH_CODES = [
@@ -942,43 +1074,16 @@
 			(notice ? '<div class="notice warn">' + UI.esc(notice) + '</div>' : '') +
 
 			'<div class="card" id="connect-card">' +
-			'<div class="seg seg-block" id="conn-tabs">' +
-			'<button data-conn-tab="code" class="active">کد اتصال</button>' +
-			'<button data-conn-tab="password">رمز وردپرس</button>' +
-			'<button data-conn-tab="apppass">رمز برنامه</button>' +
-			'</div>' +
-
-			'<div data-conn-pane="code">' +
 			'<div class="field">' +
-			'<label>آدرس اتصال</label>' +
+			'<label>لینک اتصال</label>' +
 			'<input class="input" id="pair-site" inputmode="url" autocomplete="off" dir="ltr" placeholder="https://example.com/saiteban/#/pair?c=ABC12345" value="' + UI.esc(prefill) + '" />' +
-			'<em class="hint">در پیشخوان: سایت‌بان → اتصال اپ → «کپی آدرس اتصال». همین آدرس را اینجا بچسبانید؛ آدرس سایت و کد با هم وارد می‌شوند. اگر فقط آدرس سایت را هم بزنید، کد را جدا وارد کنید.</em>' +
+			'<em class="hint">در پیشخوان: سایت‌بان → اتصال اپ → «ساخت آدرس اتصال» و بعد «کپی آدرس اتصال». همان لینک را اینجا بچسبانید؛ آدرس سایت و کد با هم وارد می‌شوند.</em>' +
 			'</div>' +
 
 			'<div class="field">' +
-			'<label>کد اتصال (اگر آدرس اتصال ندارید)</label>' +
+			'<label>کد اتصال</label>' +
 			'<input class="input code-input" id="pair-code" inputmode="text" autocomplete="off" maxlength="8" placeholder="ABCD2345" value="' + UI.esc(presetCode) + '" />' +
-			'<em class="hint">اگر آدرس اتصال را چسبانده باشید، این کادر خودش پر می‌شود.</em>' +
-			'</div>' +
-			'</div>' +
-
-			'<div data-conn-pane="cred" class="hidden">' +
-			'<div class="field">' +
-			'<label>آدرس سایت</label>' +
-			'<input class="input" id="cred-site" inputmode="url" autocomplete="off" dir="ltr" placeholder="https://example.com" value="' + UI.esc(prefill && prefill.indexOf('#') === -1 ? prefill : '') + '" />' +
-			'</div>' +
-			'<div class="field">' +
-			'<label>نام کاربری وردپرس</label>' +
-			'<input class="input" id="cred-user" dir="ltr" autocomplete="username" placeholder="admin" />' +
-			'</div>' +
-			'<div class="field">' +
-			'<label id="cred-pass-label">رمز عبور وردپرس</label>' +
-			'<div class="row" style="gap:6px">' +
-			'<input class="input" id="cred-pass" type="password" dir="ltr" autocomplete="current-password" style="flex:1" />' +
-			'<button class="btn btn-sm" type="button" id="cred-pass-toggle" aria-label="نمایش رمز">نمایش</button>' +
-			'</div>' +
-			'<em class="hint" id="cred-hint"></em>' +
-			'</div>' +
+			'<em class="hint">اگر لینک اتصال را چسبانده باشید، این کادر خودش پر می‌شود. کد فقط یک‌بار و تا ۱۰ دقیقه معتبر است.</em>' +
 			'</div>' +
 
 			'<button class="btn btn-primary btn-block" id="pair-submit">اتصال به سایت</button>' +
@@ -1017,7 +1122,7 @@
 			'<li>«کپی آدرس اتصال» را بزنید و همان را در کادر بالا بچسبانید.</li>' +
 			'<li>بعد از اتصال، یک رمز چهار تا شش رقمی یا الگو برای خود برنامه می‌گذارید.</li>' +
 			'</ol>' +
-			'<p class="tiny muted" style="margin-top:10px">این اپ رمز عبور شما را ذخیره نمی‌کند؛ فقط یک کلید مخصوص همین گوشی می‌گیرد.</p>' +
+			'<p class="tiny muted" style="margin-top:10px">این اپ رمز وردپرس شما را نمی‌گیرد؛ فقط با لینک و کد افزونه یک کلید مخصوص همین گوشی می‌سازد و بعد رمز خود برنامه را می‌گذارید.</p>' +
 			'</div>' +
 
 			'<div id="install-slot"></div>' +
@@ -1029,81 +1134,7 @@
 		var errorBox = app.querySelector('#pair-error');
 		var progress = app.querySelector('#pair-progress');
 
-		var credSite = app.querySelector('#cred-site');
-		var credUser = app.querySelector('#cred-user');
-		var credPass = app.querySelector('#cred-pass');
-		var credHint = app.querySelector('#cred-hint');
-		var credPassLabel = app.querySelector('#cred-pass-label');
-		var codePane = app.querySelector('[data-conn-pane="code"]');
-		var credPane = app.querySelector('[data-conn-pane="cred"]');
-		var connectMode = 'code';
 
-		var HINTS = {
-			password: {
-				label: 'رمز عبور وردپرس',
-				hint: 'رمز فقط برای همین اتصال به سایت شما فرستاده می‌شود و ذخیره نمی‌شود؛ این گوشی یک کلید اختصاصی می‌گیرد.',
-				button: 'ورود با رمز وردپرس'
-			},
-			apppass: {
-				label: 'رمز برنامه (Application Password)',
-				hint: 'در پیشخوان وردپرس: کاربران → پروفایل خودتان → پایین صفحه «رمزهای برنامه» → نام دلخواه و «افزودن رمز برنامه». رمز ۱۶ حرفی ساخته‌شده را همین‌جا وارد کنید. اگر این بخش را نمی‌بینید، سایت باید HTTPS باشد.',
-				button: 'ورود با رمز برنامه'
-			}
-		};
-
-		function setConnectMode(next) {
-			connectMode = next === 'password' || next === 'apppass' ? next : 'code';
-
-			app.querySelectorAll('[data-conn-tab]').forEach(function (tab) {
-				tab.classList.toggle('active', tab.getAttribute('data-conn-tab') === connectMode);
-			});
-
-			var isCred = connectMode !== 'code';
-
-			codePane.classList.toggle('hidden', isCred);
-			credPane.classList.toggle('hidden', !isCred);
-
-			var scan = app.querySelector('#pair-scan');
-			if (scan) {
-				scan.classList.toggle('hidden', isCred);
-			}
-
-			newCredPassToggle();
-
-			if (isCred) {
-				var info = HINTS[connectMode];
-				credPassLabel.textContent = info.label;
-				credHint.textContent = info.hint;
-				credPass.setAttribute('autocomplete', connectMode === 'apppass' ? 'off' : 'current-password');
-				button.textContent = info.button;
-			} else {
-				button.textContent = 'اتصال به سایت';
-			}
-
-			errorBox.classList.add('hidden');
-		}
-
-		app.querySelectorAll('[data-conn-tab]').forEach(function (tab) {
-			tab.addEventListener('click', function () {
-				setConnectMode(tab.getAttribute('data-conn-tab'));
-			});
-		});
-
-		function newCredPassToggle() {
-			var toggle = app.querySelector('#cred-pass-toggle');
-			if (!toggle) {
-				return;
-			}
-			toggle.textContent = credPass.type === 'password' ? 'نمایش' : 'پنهان';
-		}
-
-		var passToggle = app.querySelector('#cred-pass-toggle');
-		if (passToggle) {
-			passToggle.addEventListener('click', function () {
-				credPass.type = credPass.type === 'password' ? 'text' : 'password';
-				newCredPassToggle();
-			});
-		}
 
 		function showError(message) {
 			errorBox.textContent = message;
@@ -1146,7 +1177,7 @@
 		siteInput.addEventListener('blur', absorbConnectLink);
 
 		function buttonLabel() {
-			return connectMode === 'code' ? 'اتصال به سایت' : HINTS[connectMode].button;
+			return 'اتصال به سایت';
 		}
 
 		function busy(state, label) {
@@ -1162,34 +1193,7 @@
 			busy(true);
 
 			try {
-				var result;
-
-				if (connectMode === 'code') {
-					result = await connectSite(siteInput.value, codeInput.value);
-				} else {
-					var base = normalizeUrlInput(credSite.value);
-					var login = credUser.value.trim();
-					var pass = credPass.value;
-
-					if (!base) {
-						throw new Error('آدرس سایت را وارد کنید.');
-					}
-					if (!login) {
-						throw new Error('نام کاربری وردپرس را وارد کنید.');
-					}
-					if (!pass) {
-						throw new Error(connectMode === 'apppass' ? 'رمز برنامه را وارد کنید.' : 'رمز عبور را وارد کنید.');
-					}
-
-					progress.textContent = 'در حال بررسی سایت و ورود…';
-
-					result = connectMode === 'apppass'
-						? await API.loginAppPassword(base, login, pass)
-						: await API.loginPassword(base, login, pass);
-
-					// رمز در حافظه صفحه نمی‌ماند.
-					credPass.value = '';
-				}
+				var result = await connectSite(siteInput.value, codeInput.value);
 
 				progress.textContent = '';
 				progress.classList.add('hidden');
@@ -1225,16 +1229,8 @@
 			}
 		});
 
-		[credSite, credUser, credPass].forEach(function (field) {
-			field.addEventListener('keydown', function (event) {
-				if (event.key === 'Enter') {
-					submit();
-				}
-			});
-		});
-
 		function connectTarget() {
-			return connectMode === 'code' ? normalizeUrlInput(siteInput.value) : normalizeUrlInput(credSite.value);
+			return normalizeUrlInput(siteInput.value);
 		}
 
 		app.querySelector('#pair-test').addEventListener('click', async function () {
@@ -1268,7 +1264,7 @@
 					'<div class="row-between small"><span class="muted">افزونه سایت‌بان</span><span>نسخه ' + UI.esc(info.version || '') + '</span></div>' +
 					'<div class="row-between small"><span class="muted">مسیر پاسخ‌دهنده</span><span dir="ltr">' + UI.esc(probe.router) + '</span></div>' +
 					'<div class="row-between small"><span class="muted">HTTPS</span><span>' + (info.https ? 'فعال' : 'غیرفعال — اپ اندروید به HTTPS نیاز دارد') + '</span></div>' +
-					'<div class="row-between small"><span class="muted">رمز برنامه وردپرس</span><span>' + (info.app_pass ? 'روی این سایت فعال است' : 'فعال نیست') + '</span></div>' +
+					'<div class="row-between small"><span class="muted">کد اتصال</span><span>یک‌بارمصرف، اعتبار ۱۰ دقیقه</span></div>' +
 					'</div>' +
 					'<p class="tiny muted" style="margin-top:10px">حالا می‌توانید وارد شوید.</p>'
 			});

@@ -18,6 +18,8 @@ class SB_Auth {
 	const CLOCK_SKEW   = 300;
 	const RATE_LIMIT   = 180;
 	const PAIR_WINDOW  = 900;
+	const PAIRING_TTL  = 600; // ۱۰ دقیقه.
+	const PAIR_CODE_TRIES = 5; // حداکثر تلاش اشتباه برای هر کد.
 
 	/**
 	 * ثبت هوک‌ها.
@@ -58,7 +60,8 @@ class SB_Auth {
 	 */
 	public static function create_pairing_code( $scope = 'admin', $user_id = 0, $label = '', $ttl = 0 ) {
 		$scope = self::normalize_scope( $scope );
-		$ttl   = $ttl > 0 ? (int) $ttl : max( 120, (int) SB_Settings::get( 'pairing_ttl', 600 ) );
+		$ttl   = $ttl > 0 ? (int) $ttl : self::PAIRING_TTL;
+		$ttl   = min( max( 120, $ttl ), self::PAIRING_TTL );
 		$code  = SB_Crypto::pairing_code( 8 );
 
 		$data = array(
@@ -109,7 +112,19 @@ class SB_Auth {
 			return new WP_Error( 'sb_rate_limited', 'تعداد تلاش‌ها بیش از حد مجاز است. چند دقیقه دیگر دوباره امتحان کنید.', array( 'status' => 429 ) );
 		}
 
-		$key  = 'sb_pair_' . SB_Crypto::hash( $code );
+		$hash = SB_Crypto::hash( $code );
+		$key  = 'sb_pair_' . $hash;
+
+		// حداقل عمر باقی‌ماندهٔ کد: اگر سایت در همان لحظه ساخته شده باشد
+		// باز هم باید چند ثانیه فرصت اتصال باشد، ولی هرگز بیشتر از ۱۰ دقیقه نیست.
+		$tries_key = 'sb_pair_try_' . $hash;
+		$tries     = (int) get_transient( $tries_key );
+		if ( $tries >= self::PAIR_CODE_TRIES ) {
+			delete_transient( $key );
+			set_transient( $ip_key, $fails + 1, self::PAIR_WINDOW );
+			return new WP_Error( 'sb_code_locked', 'این کد اتصال به دلیل تلاش‌های ناموفق باطل شد. از پیشخوان کد تازه بسازید.', array( 'status' => 429 ) );
+		}
+
 		$data = get_transient( $key );
 
 		if ( ! is_array( $data ) || empty( $data['user_id'] ) ) {
@@ -117,21 +132,44 @@ class SB_Auth {
 			return new WP_Error( 'sb_code_expired', 'کد اتصال منقضی شده یا وجود ندارد. از پیشخوان سایت کد تازه بسازید.', array( 'status' => 400 ) );
 		}
 
-		delete_transient( $key );
+		// عمر کد مستقل از کش آبجکت هم بررسی می‌شود.
+		if ( ! empty( $data['created'] ) && ( time() - (int) $data['created'] ) > self::PAIRING_TTL ) {
+			delete_transient( $key );
+			set_transient( $ip_key, $fails + 1, self::PAIR_WINDOW );
+			return new WP_Error( 'sb_code_expired', 'کد اتصال منقضی شده است. از پیشخوان سایت کد تازه بسازید.', array( 'status' => 400 ) );
+		}
 
 		$user = get_user_by( 'id', (int) $data['user_id'] );
 		if ( ! $user ) {
+			delete_transient( $key );
 			return new WP_Error( 'sb_user_missing', 'کاربر مربوط به این کد یافت نشد.', array( 'status' => 400 ) );
 		}
 
 		$allowed_roles = (array) SB_Settings::get( 'allowed_roles', array() );
 		$user_roles    = (array) $user->roles;
 		if ( ! array_intersect( $user_roles, $allowed_roles ) && ! user_can( $user, 'manage_options' ) ) {
+			set_transient( $tries_key, $tries + 1, self::PAIRING_TTL );
 			return new WP_Error( 'sb_role_not_allowed', 'نقش این کاربر برای اتصال به اپ مجاز نیست.', array( 'status' => 403 ) );
 		}
 
 		$scope = self::normalize_scope( $data['scope'] ?? 'read' );
 		$label = ! empty( $data['label'] ) ? $data['label'] : '';
+
+		// سقف دستگاه پیش از مصرف کد بررسی می‌شود تا کد بی‌دلیل نسوزد.
+		$max = (int) SB_Settings::get( 'max_devices', 3 );
+		if ( $max > 0 && self::active_device_count() >= $max ) {
+			return new WP_Error(
+				'sb_device_limit',
+				sprintf( 'سقف دستگاه‌های متصل (%d دستگاه) پر است. در تنظیمات اپ یکی از دستگاه‌های قبلی را خارج کنید.', $max ),
+				array( 'status' => 403 )
+			);
+		}
+
+		// مصرف یک‌بارهٔ اتمیک: delete_transient فقط وقتی true برمی‌گرداند که همین
+		// درخواست ردیف را برداشته باشد؛ دو درخواست هم‌زمان نمی‌توانند هر دو وارد شوند.
+		if ( ! delete_transient( $key ) ) {
+			return new WP_Error( 'sb_code_used', 'این کد اتصال قبلاً استفاده شده است. از پیشخوان کد تازه بسازید.', array( 'status' => 400 ) );
+		}
 
 		return self::open_session( $user, $device, $scope, $label, 'pair' );
 	}

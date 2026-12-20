@@ -342,7 +342,7 @@ function check(label, condition) {
 			await wait(200);
 
 			const preview = app.querySelector('#featured-box img');
-			check('تصویر انتخابی در پیش‌نمایش نشست', !!preview && /a-300\.jpg/.test(preview.getAttribute('src')));
+			check('تصویر کامل انتخابی در پیش‌نمایش نشست', !!preview && /(^|\/)a\.jpg$/.test(preview.getAttribute('src')));
 			check('دکمه حذف تصویر فعال شد', !app.querySelector('#clear-featured').classList.contains('hidden'));
 		}
 	}

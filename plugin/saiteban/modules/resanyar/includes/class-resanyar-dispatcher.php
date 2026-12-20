@@ -75,6 +75,12 @@ class Resanyar_Dispatcher {
 		$due_now       = false;
 		$custom_time   = self::get_schedule_time( $post_id );
 
+		// فقط مطلب منتشرشده ارسال می‌شود؛ مطلب زمان‌بندی‌شدهٔ وردپرس هنگام
+		// انتشار (transition_post_status) دوباره اینجا زمان‌بندی می‌شود.
+		if ( 'publish' !== get_post_status( $post_id ) ) {
+			return 0;
+		}
+
 		foreach ( $manager->all() as $key => $sender ) {
 			if ( ! $sender->is_enabled() ) {
 				continue;
@@ -224,6 +230,37 @@ class Resanyar_Dispatcher {
 		}
 
 		if ( $sender->is_already_sent( $post_id ) ) {
+			return;
+		}
+
+		$post = get_post( $post_id );
+		if ( ! $post instanceof WP_Post ) {
+			return;
+		}
+
+		// زمان ارسال دلخواه هنوز نرسیده است (مثلاً رویداد قدیمی مانده یا متا
+		// دستی عوض شده): به‌جای ارسال زودهنگام، دوباره برای همان زمان تنظیم کن.
+		$custom = (int) get_post_meta( $post_id, self::SCHEDULE_META, true );
+		if ( $custom > time() ) {
+			if ( ! wp_next_scheduled( self::HOOK, array( $post_id, $platform ) ) ) {
+				if ( wp_schedule_single_event( $custom, self::HOOK, array( $post_id, $platform ) ) ) {
+					$sender->set_queued_time( $post_id, $custom );
+				}
+			}
+			return;
+		}
+
+		// مطلب هنوز منتشر نشده است.
+		if ( 'publish' !== $post->post_status ) {
+			if ( 'future' === $post->post_status ) {
+				// با زمان انتشار وردپرس هماهنگ می‌شود: کمی بعد از انتشار.
+				$publish_ts = (int) get_post_time( 'U', true, $post );
+				$when       = max( time() + 30, $publish_ts + 10 );
+				wp_clear_scheduled_hook( self::HOOK, array( $post_id, $platform ) );
+				if ( wp_schedule_single_event( $when, self::HOOK, array( $post_id, $platform ) ) ) {
+					$sender->set_queued_time( $post_id, $when );
+				}
+			}
 			return;
 		}
 

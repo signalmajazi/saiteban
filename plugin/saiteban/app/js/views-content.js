@@ -132,7 +132,7 @@
 					'<input type="checkbox" class="post-check" data-post-check="' + post.id + '" style="position:absolute;top:8px;inset-inline-start:8px;z-index:2" aria-label="انتخاب" />' +
 					'<div class="post-card-thumb">' +
 					(post.featured
-						? '<img src="' + UI.esc(post.featured) + '" alt="" loading="lazy" />'
+						? '<img src="' + UI.esc(post.featured_url || post.featured) + '" alt="" loading="lazy" />'
 						: '<span class="ph">' + Icons.svg('image', 22) + '</span>') +
 					'</div>' +
 					'<div class="post-card-body">' +
@@ -423,7 +423,7 @@
 		var inner;
 
 		if (kind === 'image') {
-			inner = '<img src="' + UI.esc(item.thumb || item.url) + '" alt="' + UI.esc(item.alt || item.title || '') + '" loading="lazy" decoding="async" />';
+			inner = '<img src="' + UI.esc(item.url || item.thumb) + '" alt="' + UI.esc(item.alt || item.title || '') + '" loading="lazy" decoding="async" />';
 		} else if (kind === 'video' && item.thumb) {
 			inner = '<img src="' + UI.esc(item.thumb) + '" alt="" loading="lazy" decoding="async" />' +
 				'<span class="media-badge">' + Icons.svg('video', 12) + (item.duration ? ' ' + UI.esc(item.duration) : '') + '</span>';
@@ -552,6 +552,9 @@
 							return;
 						}
 						mediaState.page = Number(button.getAttribute('data-media-page')) || 1;
+						if (App.scrollTop) {
+							App.scrollTop();
+						}
 						App.go('media', true);
 					});
 				});

@@ -844,6 +844,16 @@ class SB_Resanyar_REST {
 		}
 
 		$schedule = Resanyar_Dispatcher::get_schedule_time( $post->ID );
+		$next_ts  = 0;
+		foreach ( $manager->all() as $key => $sender ) {
+			if ( ! $sender->is_enabled() || ! $sender->is_send_enabled_for_post( $post->ID ) || $sender->is_already_sent( $post->ID ) ) {
+				continue;
+			}
+			$next = (int) Resanyar_Dispatcher::next_scheduled( $post->ID, $key );
+			if ( $next > 0 && ( 0 === $next_ts || $next < $next_ts ) ) {
+				$next_ts = $next;
+			}
+		}
 
 		return array(
 			'id'              => (int) $post->ID,
@@ -856,6 +866,8 @@ class SB_Resanyar_REST {
 			'can_send'        => current_user_can( 'manage_options' ),
 			'schedule_at'     => $schedule > 0 ? wp_date( 'Y-m-d\TH:i', $schedule ) : '',
 			'schedule_ts'     => (int) $schedule,
+			'next_send_ts'    => (int) $next_ts,
+			'server_now'      => time(),
 		);
 	}
 
@@ -920,13 +932,19 @@ class SB_Resanyar_REST {
 
 		$manager  = Resanyar_Plugin::instance()->manager;
 		$selected = $request->get_param( 'platforms' );
+		$changed  = false;
 
 		if ( is_array( $selected ) ) {
 			foreach ( $manager->all() as $key => $sender ) {
 				if ( ! array_key_exists( $key, $selected ) ) {
 					continue;
 				}
-				$value = filter_var( $selected[ $key ], FILTER_VALIDATE_BOOLEAN ) ? '1' : '0';
+				$value    = filter_var( $selected[ $key ], FILTER_VALIDATE_BOOLEAN ) ? '1' : '0';
+				$previous = get_post_meta( $post->ID, '_resanyar_send_' . $key, true );
+				$previous = ( '' === $previous || false === $previous ) ? '1' : (string) $previous;
+				if ( $previous !== $value ) {
+					$changed = true;
+				}
 				update_post_meta( $post->ID, '_resanyar_send_' . $key, $value );
 			}
 		}
@@ -949,7 +967,7 @@ class SB_Resanyar_REST {
 			delete_post_meta( $post->ID, Resanyar_Dispatcher::SCHEDULE_META );
 		}
 
-		if ( $timestamp !== $previous && 'publish' === get_post_status( $post->ID ) ) {
+		if ( ( $timestamp !== $previous || $changed ) && 'publish' === get_post_status( $post->ID ) ) {
 			Resanyar_Dispatcher::reschedule_post( $post->ID );
 		}
 

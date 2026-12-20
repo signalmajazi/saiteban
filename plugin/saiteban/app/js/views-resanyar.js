@@ -44,6 +44,71 @@
 			: '<div class="notice warn">فقط دستگاه سطح مدیر می‌تواند تنظیمات ارسال را تغییر دهد؛ این دستگاه فقط مشاهده می‌کند.</div>';
 	}
 
+	/* شمارش معکوس ارسال بعدی.
+	 * مبنا زمان سرور است (next_send_ts و server_now)؛ اختلاف ساعت گوشی با سرور
+	 * یک بار حساب می‌شود و بعد فقط از زمان باقی‌مانده کم می‌شود، پس عدد
+	 * هرگز بالا نمی‌رود. */
+	function faTime(totalSeconds) {
+		var m = Math.floor(totalSeconds / 60);
+		var s = totalSeconds % 60;
+		var sec = s < 10 ? '۰' + UI.num(s) : UI.num(s);
+		return (m > 0 ? UI.num(m) + ' دقیقه و ' : '') + sec + ' ثانیه';
+	}
+
+	function countdownBox(detail) {
+		if (!detail || !detail.next_send_ts) {
+			return '';
+		}
+		return '<div class="ry-countdown" data-ry-countdown>' +
+			Icons.svg('clock', 15) +
+			'<span>ارسال بعدی تا <strong data-ry-cd-text>—</strong></span>' +
+			'</div>';
+	}
+
+	function mountCountdown(root, detail, onDue) {
+		var box = root.querySelector('[data-ry-countdown]');
+		if (!box || !detail || !detail.next_send_ts) {
+			return;
+		}
+
+		var target = Number(detail.next_send_ts) * 1000;
+		var serverNow = Number(detail.server_now || 0) * 1000;
+		var offset = serverNow ? (serverNow - Date.now()) : 0;
+		var text = box.querySelector('[data-ry-cd-text]');
+		var done = false;
+		var timer = null;
+
+		function tick() {
+			if (!document.body.contains(box)) {
+				clearTimeout(timer);
+				return;
+			}
+
+			var left = target - (Date.now() + offset);
+
+			if (left <= 0) {
+				if (text) {
+					text.textContent = 'همین حالا';
+				}
+				box.classList.add('due');
+				if (!done) {
+					done = true;
+					if (typeof onDue === 'function') {
+						setTimeout(onDue, 1800);
+					}
+				}
+				return;
+			}
+
+			if (text) {
+				text.textContent = faTime(Math.ceil(left / 1000));
+			}
+			timer = setTimeout(tick, 500);
+		}
+
+		tick();
+	}
+
 	function go() {
 		App.go('resanyar');
 	}
@@ -796,6 +861,7 @@
 				'<div class="card-title">' + Icons.svg('calendar', 17) + ' زمان‌بندی</div>' +
 				'<div class="field"><label>زمان ارسال (خالی = ارسال فوری)</label>' +
 				'<input class="input" type="datetime-local" id="ry-schedule" value="' + UI.esc(detail.schedule_at || '') + '"' + disabled + ' /></div>' +
+				countdownBox(detail) +
 				(detail.can_send
 					? '<button type="button" class="btn btn-sm btn-block" id="ry-save-schedule">' + Icons.svg('calendar', 15) + ' ذخیره پلتفرم‌ها و زمان‌بندی</button>' +
 						'<button type="button" class="btn btn-primary btn-block" id="ry-send-now" style="margin-top:8px">' + Icons.svg('send', 16) + ' ارسال فوری به همه</button>'
@@ -863,6 +929,13 @@
 						map[input.getAttribute('data-ry-plat')] = input.checked ? 1 : 0;
 					});
 					return map;
+				}
+
+				if (detail) {
+					mountCountdown(root, detail, function () {
+						API.clearCache();
+						go();
+					});
 				}
 
 				var saveSchedule = root.querySelector('#ry-save-schedule');
@@ -1184,6 +1257,7 @@
 			}).join('') + '</div>' +
 			'<div class="field" style="margin-top:8px"><label>زمان ارسال دلخواه</label>' +
 			'<input class="input" type="datetime-local" data-ry-ed-schedule value="' + UI.esc(detail.schedule_at || '') + '"' + disabled + ' /></div>' +
+			countdownBox(detail) +
 			(detail.can_send
 				? '<button type="button" class="btn btn-sm btn-block" data-ry-ed-save>' + Icons.svg('calendar', 15) + ' ذخیره زمان‌بندی و پلتفرم‌ها</button>' +
 					'<button type="button" class="btn btn-primary btn-sm btn-block" data-ry-ed-send style="margin-top:8px">' + Icons.svg('send', 15) + ' ارسال فوری به همه</button>'
@@ -1197,6 +1271,11 @@
 			});
 			return map;
 		}
+
+		mountCountdown(host, detail, function () {
+			API.clearCache();
+			refresh();
+		});
 
 		function refresh() {
 			host.innerHTML = '';

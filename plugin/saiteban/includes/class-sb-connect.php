@@ -302,8 +302,18 @@ class SB_Connect {
 			exit;
 		}
 
-		// یک‌بارمصرف: پیش از ورود پاک می‌شود تا حتی خطای بعدی هم دوباره قابل استفاده نباشد.
-		delete_transient( $key );
+		// لینک به همان دستگاهی گره خورده که از اپ درخواستش را کرده است.
+		if ( ! empty( $data['ip'] ) && $data['ip'] !== SB_Auth::client_ip() ) {
+			delete_transient( $key );
+			wp_safe_redirect( admin_url( 'index.php?saiteban_enter=expired' ) );
+			exit;
+		}
+
+		// یک‌بارمصرف و اتمیک: فقط درخواستی که ردیف را برداشته وارد می‌شود.
+		if ( ! delete_transient( $key ) ) {
+			wp_safe_redirect( admin_url( 'index.php?saiteban_enter=expired' ) );
+			exit;
+		}
 
 		$user = get_user_by( 'id', (int) $data['user_id'] );
 

@@ -40,6 +40,9 @@ class SB_Site {
 		$parent    = $theme->parent();
 		$uploads   = wp_upload_dir();
 		$debug_log = WP_CONTENT_DIR . '/debug.log';
+		$own_log   = SB_Logger::path();
+		$has_log   = ( file_exists( $debug_log ) && is_readable( $debug_log ) )
+			|| ( '' !== $own_log && file_exists( $own_log ) && is_readable( $own_log ) );
 		$is_admin  = current_user_can( 'manage_options' );
 
 		return rest_ensure_response(
@@ -69,7 +72,7 @@ class SB_Site {
 					// مسیرهای سرور و فایل لاگ فقط برای مدیر.
 					'uploads_dir'=> $is_admin ? $uploads['basedir'] : '',
 					'debug_log'  => $is_admin && file_exists( $debug_log ) && is_readable( $debug_log ) ? $debug_log : '',
-					'has_debug_log' => file_exists( $debug_log ) && is_readable( $debug_log ),
+					'has_debug_log' => $has_log,
 				),
 				'settings'  => self::settings_data(),
 			)
@@ -917,73 +920,9 @@ class SB_Site {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function logs( $request ) {
-		$path = WP_CONTENT_DIR . '/debug.log';
-
-		if ( ! file_exists( $path ) ) {
-			return rest_ensure_response(
-				array(
-					'available' => false,
-					'message'   => 'فایل debug.log وجود ندارد. برای فعال‌سازی، WP_DEBUG_LOG را در wp-config.php روشن کنید.',
-					'lines'     => array(),
-				)
-			);
-		}
-
-		if ( ! is_readable( $path ) ) {
-			return rest_ensure_response(
-				array(
-					'available' => false,
-					'message'   => 'فایل لاگ قابل خواندن نیست (دسترسی فایل).',
-					'lines'     => array(),
-				)
-			);
-		}
-
 		$limit = (int) $request->get_param( 'lines' );
-		$limit = $limit > 0 ? min( 400, $limit ) : 120;
 
-		$size  = (int) @filesize( $path );
-		$handle = @fopen( $path, 'rb' );
-
-		if ( ! $handle ) {
-			return rest_ensure_response( array( 'available' => false, 'message' => 'باز کردن لاگ ممکن نشد.', 'lines' => array() ) );
-		}
-
-		// خواندن انتهای فایل (حداکثر ۵۱۲ کیلوبایت).
-		$read = min( $size, 512 * KB_IN_BYTES );
-		@fseek( $handle, -$read, SEEK_END );
-		$content = (string) fread( $handle, $read );
-		fclose( $handle );
-
-		$all   = preg_split( '/\r\n|\n|\r/', $content );
-		$out   = array();
-		$found = array_slice( $all, max( 0, count( $all ) - $limit ) );
-
-		foreach ( $found as $line ) {
-			$line = trim( $line );
-			if ( '' === $line ) {
-				continue;
-			}
-			$level = 'info';
-			if ( false !== stripos( $line, 'fatal' ) ) {
-				$level = 'error';
-			} elseif ( false !== stripos( $line, 'warning' ) ) {
-				$level = 'warn';
-			} elseif ( false !== stripos( $line, 'notice' ) || false !== stripos( $line, 'deprecated' ) ) {
-				$level = 'notice';
-			}
-			$out[] = array( 'text' => $line, 'level' => $level );
-		}
-
-		return rest_ensure_response(
-			array(
-				'available' => true,
-				'size'      => $size,
-				'modified'  => gmdate( 'c', (int) @filemtime( $path ) ),
-				'truncated' => $size > $read,
-				'lines'     => array_reverse( $out ),
-			)
-		);
+		return rest_ensure_response( SB_Logger::read( $limit > 0 ? $limit : 120 ) );
 	}
 
 	/**
@@ -993,10 +932,7 @@ class SB_Site {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function clear_logs( $request ) {
-		$path = WP_CONTENT_DIR . '/debug.log';
-
-		if ( file_exists( $path ) && is_writable( $path ) ) {
-			@file_put_contents( $path, '' );
+		if ( SB_Logger::clear() ) {
 			SB_Activity::log( 'debug_log_cleared', 'site', 0, 'لاگ خطا خالی شد' );
 		}
 

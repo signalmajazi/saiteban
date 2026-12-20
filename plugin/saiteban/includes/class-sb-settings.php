@@ -80,6 +80,10 @@ class SB_Settings {
 				'start_url'        => '',
 			),
 			'max_devices'        => 3,
+			'analytics_ga4'      => array(
+				'property' => '',
+				'key'      => '',
+			),
 			'purchase_url'       => 'https://zhaket.com/',
 			'notification_prefs' => array(
 				'comment_new'      => 1,

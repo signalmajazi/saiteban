@@ -595,16 +595,16 @@ class SB_Admin {
 
 		$checks[] = array(
 			'label'  => 'نسخه PHP',
-			'ok'     => version_compare( PHP_VERSION, '7.0', '>=' ),
+			'ok'     => version_compare( PHP_VERSION, SAITEBAN_MIN_PHP, '>=' ),
 			'value'  => PHP_VERSION,
-			'hint'   => 'افزونه به PHP 7.0 یا بالاتر نیاز دارد.',
+			'hint'   => sprintf( 'افزونه به PHP %s یا بالاتر نیاز دارد.', SAITEBAN_MIN_PHP ),
 		);
 
 		$checks[] = array(
 			'label'  => 'نسخه وردپرس',
-			'ok'     => version_compare( get_bloginfo( 'version' ), '5.0', '>=' ),
+			'ok'     => version_compare( get_bloginfo( 'version' ), SAITEBAN_MIN_WP, '>=' ),
 			'value'  => get_bloginfo( 'version' ),
-			'hint'   => 'افزونه به وردپرس 5.0 یا بالاتر نیاز دارد.',
+			'hint'   => sprintf( 'افزونه به وردپرس %s یا بالاتر نیاز دارد.', SAITEBAN_MIN_WP ),
 		);
 
 		$checks[] = array(
@@ -687,8 +687,8 @@ class SB_Admin {
 		switch ( $task ) {
 			case 'create_code':
 				$scope = isset( $_POST['scope'] ) ? sanitize_key( wp_unslash( $_POST['scope'] ) ) : 'admin';
-				// آدرس اتصال باید وقتی کاربر به اپ می‌رود هنوز معتبر باشد.
-				$code  = SB_Auth::create_pairing_code( $scope, get_current_user_id(), 'اتصال از پیشخوان', HOUR_IN_SECONDS );
+				// آدرس اتصال کوتاه‌عمر است تا اگر جایی لو رفت، خیلی زود بی‌اثر شود.
+				$code  = SB_Auth::create_pairing_code( $scope, get_current_user_id(), 'اتصال از پیشخوان', SB_Auth::PAIRING_TTL );
 
 				set_transient(
 					'sb_last_code_' . get_current_user_id(),
@@ -700,7 +700,7 @@ class SB_Admin {
 					(int) $code['expires']
 				);
 
-				self::flash( 'آدرس اتصال ساخته شد. تا ۱ ساعت دیگر معتبر است.' );
+				self::flash( 'آدرس اتصال ساخته شد. تا ۱۰ دقیقه دیگر معتبر است و فقط یک‌بار کار می‌کند.' );
 				$redirect = admin_url( 'admin.php?page=' . self::SLUG_CONNECT );
 				break;
 
@@ -846,8 +846,30 @@ class SB_Admin {
 		$valid  = array_keys( wp_roles()->get_names() );
 		$roles  = array_values( array_intersect( array_map( 'sanitize_key', $roles ), $valid ) );
 
+		$ga4_current = isset( $current['analytics_ga4'] ) && is_array( $current['analytics_ga4'] ) ? $current['analytics_ga4'] : array();
+		$ga4_prop    = isset( $_POST['ga4_property'] ) ? preg_replace( '/[^0-9]/', '', (string) wp_unslash( $_POST['ga4_property'] ) ) : (string) ( $ga4_current['property'] ?? '' );
+		$ga4_key     = isset( $_POST['ga4_key'] ) ? trim( (string) wp_unslash( $_POST['ga4_key'] ) ) : '';
+		$ga4_key_ok  = true;
+
+		if ( '' !== $ga4_key ) {
+			$ga4_json = json_decode( $ga4_key, true );
+
+			if ( ! is_array( $ga4_json ) || empty( $ga4_json['client_email'] ) || empty( $ga4_json['private_key'] ) ) {
+				self::flash( 'کلید JSON حساب سرویس Google Analytics درست نیست (باید شامل client_email و private_key باشد).', 'error' );
+				$ga4_key_ok = false;
+			}
+		}
+
+		if ( ! $ga4_key_ok ) {
+			return;
+		}
+
 		$update = array(
 			'modules'  => $modules,
+			'analytics_ga4' => array(
+				'property' => $ga4_prop,
+				'key'      => '' !== $ga4_key ? $ga4_key : (string) ( $ga4_current['key'] ?? '' ),
+			),
 			'telegram' => array(
 				'enabled' => isset( $_POST['telegram_enabled'] ) ? 1 : 0,
 				'token'   => '' !== $token ? $token : (string) ( $current['telegram']['token'] ?? '' ),
@@ -875,6 +897,8 @@ class SB_Admin {
 		);
 
 		SB_Settings::set( $update );
+		delete_transient( 'sb_analytics_cache' );
+		delete_transient( 'sb_ga4_token' );
 		SB_Activity::log( 'settings_updated', 'settings', 0, 'تنظیمات از پیشخوان تغییر کرد' );
 		self::flash( 'تنظیمات ذخیره شد.' );
 	}

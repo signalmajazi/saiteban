@@ -3,9 +3,9 @@
  * Plugin Name: سایت‌بان | Siteban
  * Plugin URI:  https://zhaket.com/
  * Description: مدیریت سایت وردپرس از گوشی؛ اپلیکیشن اندروید (APK) و وب نصب‌شدنی با آدرس سایت، کد اتصال و قفل پین/الگو/بیومتریک. بدون سرور واسط.
- * Version:     2.15.0
- * Requires at least: 5.0
- * Requires PHP: 7.0
+ * Version:     2.16.0
+ * Requires at least: 6.4
+ * Requires PHP: 8.1
  * Author:      Siteban
  * Text Domain: saiteban
  * Domain Path: /languages
@@ -20,7 +20,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'SAITEBAN_VERSION', '2.15.0' );
+define( 'SAITEBAN_VERSION', '2.16.0' );
+define( 'SAITEBAN_MIN_WP', '6.4' );
+define( 'SAITEBAN_MIN_PHP', '8.1' );
 define( 'SAITEBAN_FILE', __FILE__ );
 define( 'SAITEBAN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SAITEBAN_URL', plugin_dir_url( __FILE__ ) );
@@ -35,7 +37,32 @@ if ( ! defined( 'SAITEBAN_PRODUCT_TOKEN' ) ) {
 	define( 'SAITEBAN_PRODUCT_TOKEN', '' );
 }
 
+/*
+ * حداقل نسخه: وردپرس ۶.۴ و PHP 8.1.
+ * روی نسخه‌های قدیمی‌تر افزونه بارگذاری نمی‌شود و فقط هشدار نمایش داده می‌شود.
+ */
+$saiteban_wp_ok  = isset( $GLOBALS['wp_version'] ) && version_compare( (string) $GLOBALS['wp_version'], SAITEBAN_MIN_WP, '>=' );
+$saiteban_php_ok = version_compare( PHP_VERSION, SAITEBAN_MIN_PHP, '>=' );
+
+if ( ! $saiteban_wp_ok || ! $saiteban_php_ok ) {
+	add_action(
+		'admin_notices',
+		static function () {
+			$messages = array();
+			if ( ! version_compare( PHP_VERSION, SAITEBAN_MIN_PHP, '>=' ) ) {
+				$messages[] = sprintf( 'نسخه PHP این سایت %s است؛ افزونه سایت‌بان به PHP %s یا بالاتر نیاز دارد.', PHP_VERSION, SAITEBAN_MIN_PHP );
+			}
+			if ( isset( $GLOBALS['wp_version'] ) && ! version_compare( (string) $GLOBALS['wp_version'], SAITEBAN_MIN_WP, '>=' ) ) {
+				$messages[] = sprintf( 'نسخه وردپرس این سایت %s است؛ افزونه سایت‌بان به وردپرس %s یا بالاتر نیاز دارد.', $GLOBALS['wp_version'], SAITEBAN_MIN_WP );
+			}
+			echo '<div class="notice notice-error"><p><strong>سایت‌بان:</strong> ' . esc_html( implode( ' ', $messages ) ) . ' تا بروزرسانی نشود، افزونه غیرفعال می‌ماند.</p></div>';
+		}
+	);
+	return;
+}
+
 require_once SAITEBAN_DIR . 'includes/compat.php';
+require_once SAITEBAN_DIR . 'includes/class-sb-logger.php';
 require_once SAITEBAN_DIR . 'includes/class-sb-safe.php';
 require_once SAITEBAN_DIR . 'includes/class-sb-analytics.php';
 require_once SAITEBAN_DIR . 'includes/class-sb-stats.php';
@@ -74,6 +101,9 @@ require_once SAITEBAN_DIR . 'admin/class-sb-admin.php';
  */
 function saiteban_boot() {
 	SB_Safe::init();
+
+	// لاگ داخلی پیش از بقیه بخش‌ها روشن می‌شود تا خطای آن‌ها هم ثبت شود.
+	SB_Safe::guard( 'logger', array( 'SB_Logger', 'init' ) );
 
 	// هر بخش جداگانه اجرا می‌شود؛ خطای یک بخش نباید کل سایت را بخواباند.
 	$parts = array(

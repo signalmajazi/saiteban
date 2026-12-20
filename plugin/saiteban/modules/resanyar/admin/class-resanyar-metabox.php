@@ -92,13 +92,19 @@ class Resanyar_Metabox {
 		}
 
 		$selected = isset( $_POST['resanyar_send'] ) && is_array( $_POST['resanyar_send'] ) ? wp_unslash( $_POST['resanyar_send'] ) : array();
+		$changed  = false;
 
 		foreach ( Resanyar_Plugin::instance()->manager->all() as $key => $sender ) {
-			$value = ( isset( $selected[ $key ] ) && '1' === (string) $selected[ $key ] ) ? '1' : '0';
+			$value    = ( isset( $selected[ $key ] ) && '1' === (string) $selected[ $key ] ) ? '1' : '0';
+			$previous = get_post_meta( $post_id, '_resanyar_send_' . $key, true );
+			$previous = ( '' === $previous || false === $previous ) ? '1' : (string) $previous;
+			if ( $previous !== $value ) {
+				$changed = true;
+			}
 			update_post_meta( $post_id, '_resanyar_send_' . $key, $value );
 		}
 
-		$this->save_schedule( $post_id );
+		$this->save_schedule( $post_id, $changed );
 	}
 
 	/**
@@ -109,7 +115,7 @@ class Resanyar_Metabox {
 	 * @param int $post_id Post ID.
 	 * @return void
 	 */
-	protected function save_schedule( $post_id ) {
+	protected function save_schedule( $post_id, $platforms_changed = false ) {
 		$raw = isset( $_POST['resanyar_schedule_at'] ) ? sanitize_text_field( wp_unslash( $_POST['resanyar_schedule_at'] ) ) : '';
 		$raw = trim( $raw );
 
@@ -130,7 +136,7 @@ class Resanyar_Metabox {
 			delete_post_meta( $post_id, Resanyar_Dispatcher::SCHEDULE_META );
 		}
 
-		if ( $timestamp !== $previous && 'publish' === get_post_status( $post_id ) ) {
+		if ( ( $timestamp !== $previous || $platforms_changed ) && 'publish' === get_post_status( $post_id ) ) {
 			Resanyar_Dispatcher::reschedule_post( $post_id );
 		}
 	}

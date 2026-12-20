@@ -120,7 +120,7 @@ $scope_labels = array(
 				<p class="sb-label" style="margin-top:16px">کد اتصال</p>
 				<div class="sb-code" id="sb-code"><?php echo esc_html( $last_code['code'] ); ?></div>
 				<p class="sb-muted">دسترسی: <?php echo esc_html( $scope_labels[ $last_code['scope'] ] ?? $last_code['scope'] ); ?></p>
-				<p class="sb-muted">اعتبار: <span id="sb-countdown" data-until="<?php echo esc_attr( $remaining ); ?>"><?php echo esc_html( $remaining_label ); ?></span></p>
+				<p class="sb-muted">اعتبار: <span id="sb-countdown" data-target="<?php echo esc_attr( (int) $last_code['expires'] ); ?>" data-now="<?php echo esc_attr( time() ); ?>"><?php echo esc_html( $remaining_label ); ?></span></p>
 				<p class="sb-muted" style="margin-bottom:12px">کد فقط یک‌بار مصرف می‌شود. یکی از راه‌های زیر را انتخاب کنید.</p>
 
 				<div class="sb-qr-pair">
@@ -145,7 +145,7 @@ $scope_labels = array(
 					<?php endif; ?>
 				</div>
 			<?php else : ?>
-				<p>روی «ساخت آدرس اتصال» بزنید. یک آدرس ساخته می‌شود که هم آدرس سایت و هم کد اتصال را دارد؛ همان را در برنامه بچسبانید. آدرس فقط یک‌بار قابل استفاده است و تا ۱ ساعت معتبر می‌ماند.</p>
+				<p>روی «ساخت آدرس اتصال» بزنید. یک آدرس ساخته می‌شود که هم آدرس سایت و هم کد اتصال را دارد؛ همان را در برنامه بچسبانید. آدرس فقط یک‌بار قابل استفاده است و تا ۱۰ دقیقه معتبر می‌ماند.</p>
 			<?php endif; ?>
 
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="sb-form">

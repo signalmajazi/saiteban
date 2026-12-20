@@ -50,21 +50,27 @@
 			});
 		});
 
-		/* شمارش معکوس کد */
+		/* شمارش معکوس کد — بر اساس زمان مطلق سرور تا با ساعت گوشی/مرورگر قاطی نشود. */
 		var counter = document.getElementById('sb-countdown');
 		if (counter) {
-			var remaining = parseInt(counter.getAttribute('data-until'), 10) || 0;
+			var target = parseInt(counter.getAttribute('data-target'), 10) || 0;
+			var serverNow = parseInt(counter.getAttribute('data-now'), 10) || 0;
+			var started = Date.now();
+			// اختلاف ساعت مرورگر با سرور یک بار حساب می‌شود؛ بعد از آن فقط زمان سپری‌شده کم می‌شود.
+			var skew = serverNow ? (serverNow * 1000 - started) : 0;
 
 			var tick = function () {
+				var remaining = target - Math.floor((Date.now() + skew) / 1000);
+
 				if (remaining <= 0) {
 					counter.textContent = 'منقضی شد — کد جدید بسازید';
+					counter.classList.add('sb-expired');
 					return;
 				}
 				var m = Math.floor(remaining / 60);
 				var s = remaining % 60;
 				counter.textContent = m + ' دقیقه و ' + (s < 10 ? '0' + s : s) + ' ثانیه';
-				remaining--;
-				setTimeout(tick, 1000);
+				setTimeout(tick, 500);
 			};
 
 			tick();

@@ -40,26 +40,6 @@ class SB_REST {
 			)
 		);
 
-		register_rest_route(
-			SAITEBAN_REST_NS,
-			'/login/password',
-			array(
-				'methods'             => 'POST',
-				'callback'            => array( __CLASS__, 'login_password' ),
-				'permission_callback' => $public,
-			)
-		);
-
-		register_rest_route(
-			SAITEBAN_REST_NS,
-			'/login/app-password',
-			array(
-				'methods'             => 'POST',
-				'callback'            => array( __CLASS__, 'login_app_password' ),
-				'permission_callback' => $public,
-			)
-		);
-
 		// دانلود امن پشتیبان با لینک امضاشده (بدون هدر احراز هویت).
 		register_rest_route(
 			SAITEBAN_REST_NS,

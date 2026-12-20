@@ -1389,9 +1389,13 @@ class SB_Content {
 	 * @return array
 	 */
 	private static function shape( $post, $full ) {
-		$thumb_id  = (int) get_post_thumbnail_id( $post->ID );
-		$thumb_url = $thumb_id ? wp_get_attachment_image_url( $thumb_id, 'medium' ) : '';
-		$thumb_big = $thumb_id ? wp_get_attachment_image_url( $thumb_id, 'large' ) : '';
+		$thumb_id   = (int) get_post_thumbnail_id( $post->ID );
+		$thumb_url  = $thumb_id ? wp_get_attachment_image_url( $thumb_id, 'medium' ) : '';
+		$thumb_big  = $thumb_id ? wp_get_attachment_image_url( $thumb_id, 'large' ) : '';
+		$thumb_full = $thumb_id ? wp_get_attachment_image_url( $thumb_id, 'full' ) : '';
+		if ( ! $thumb_full ) {
+			$thumb_full = $thumb_big ? $thumb_big : $thumb_url;
+		}
 
 		$author = get_userdata( (int) $post->post_author );
 		$cats   = wp_get_post_terms( $post->ID, 'category', array( 'fields' => 'all' ) );
@@ -1418,6 +1422,7 @@ class SB_Content {
 			'featured_id'   => $thumb_id,
 			'featured'      => $thumb_url,
 			'featured_large' => $thumb_big,
+			'featured_url'  => $thumb_full,
 			'categories'    => $categories,
 			'tags'          => is_wp_error( $tags ) ? array() : $tags,
 			'comment_count' => (int) $post->comment_count,

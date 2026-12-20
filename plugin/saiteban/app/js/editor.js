@@ -510,7 +510,7 @@
 			'<div class="featured-row">' +
 			'<div class="featured-preview" id="featured-box">' +
 			(post.featured
-				? '<img id="featured-preview" src="' + esc(post.featured) + '" alt="" />'
+				? '<img id="featured-preview" src="' + esc(post.featured_url || post.featured) + '" alt="" />'
 				: '<span class="featured-empty">' + Icons.svg('image', 26) + '</span>') +
 			'</div>' +
 			'<div class="featured-actions">' +
@@ -1579,7 +1579,7 @@
 
 					var box = root.querySelector('#featured-box');
 					box.innerHTML = media
-						? '<img id="featured-preview" src="' + esc(media.thumb || media.url) + '" alt="" />'
+						? '<img id="featured-preview" src="' + esc(media.url || media.thumb) + '" alt="" />'
 						: '<span class="featured-empty">' + Icons.svg('image', 26) + '</span>';
 
 					root.querySelector('#clear-featured').classList.toggle('hidden', !media);

@@ -180,6 +180,30 @@ $module_labels = array(
 			</label>
 		</div>
 
+		<div class="sb-card">
+			<h2>آمار بازدید</h2>
+			<p class="sb-muted">
+				برای نمایش آمار دقیق در اپ، اگر افزونه <strong>WP Statistics</strong> روی سایت فعال باشد، اعداد مستقیم از خودش خوانده می‌شود.
+				اگر WP Statistics ندارید می‌توانید Google Analytics 4 را وصل کنید. در غیر این صورت شمارنده داخلی سایت‌بان استفاده می‌شود.
+			</p>
+			<?php
+			$ga4     = isset( $settings['analytics_ga4'] ) && is_array( $settings['analytics_ga4'] ) ? $settings['analytics_ga4'] : array();
+			$ga4_key = (string) ( $ga4['key'] ?? '' );
+			?>
+			<div class="sb-two">
+				<label class="sb-field">
+					<span>شناسه ملک Google Analytics 4</span>
+					<input type="text" class="sb-input" name="ga4_property" value="<?php echo esc_attr( (string) ( $ga4['property'] ?? '' ) ); ?>" placeholder="مثلاً 123456789" dir="ltr" />
+					<em class="sb-hint">فقط عدد شناسه ملک (Properties).</em>
+				</label>
+				<label class="sb-field">
+					<span>کلید JSON حساب سرویس</span>
+					<textarea class="sb-input" name="ga4_key" rows="4" dir="ltr" autocomplete="off" placeholder="<?php echo '' !== $ga4_key ? 'ذخیره شده — برای تغییر، کلید جدید را جای‌گذاری کنید' : '{ "type": "service_account", ... }'; ?>"></textarea>
+					<em class="sb-hint">در Google Cloud یک Service Account بسازید و در GA4 به آن دسترسی Viewer بدهید.</em>
+				</label>
+			</div>
+		</div>
+
 		<p><button type="submit" class="button button-primary button-hero">ذخیره تنظیمات</button></p>
 	</form>
 
