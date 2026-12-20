@@ -647,7 +647,6 @@
 			Icons.svg('check', 18) + '<span>' + (isNew ? 'ساخت ' + (isPage ? 'برگه' : 'نوشته') : 'ذخیره تغییرات') + '</span></button>' +
 			'<div class="row" style="gap:8px">' +
 			(isNew ? '' : '<button class="btn" id="view-post" style="flex:1">' + Icons.svg('eye', 16) + ' مشاهده</button>') +
-			(isNew ? '' : '<button class="btn" id="duplicate-post" style="flex:1">' + Icons.svg('file', 16) + ' کپی</button>') +
 			(isNew ? '' : '<button class="btn btn-ghost" id="delete-post">' + Icons.svg('trash', 16) + '</button>') +
 			'</div>' +
 			'</div>' +
@@ -2261,26 +2260,6 @@
 						if (post.link) {
 							App.openUrl(post.link);
 						}
-					});
-				}
-
-				var duplicate = root.querySelector('#duplicate-post');
-
-				if (duplicate) {
-					duplicate.addEventListener('click', function () {
-						UI.confirm('یک کپی پیش‌نویس از این نوشته ساخته شود؟', async function () {
-							try {
-								var payload = collect();
-								payload.title = payload.title + ' (کپی)';
-								payload.status = 'draft';
-								var copy = await API.post('/posts', payload);
-								UI.toast('کپی ساخته شد', 'ok');
-								App.session = null;
-								App.go('content/' + copy.id, true);
-							} catch (error) {
-								UI.toast(error.message, 'err');
-							}
-						}, 'ساخت کپی');
 					});
 				}
 

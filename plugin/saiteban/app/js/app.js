@@ -258,6 +258,13 @@
 				badge = '<span class="tab-badge">' + (value > 99 ? '99+' : UI.num(value)) + '</span>';
 			}
 
+			if (tab.name === 'more') {
+				return '<button type="button" class="tab tab-menu' + (current === 'more' ? ' active' : '') + '" data-action="drawer" aria-label="منوی بخش‌ها">' +
+					'<span class="tab-ico">' + Icons.svg('menu', 21) + '</span>' +
+					'<span class="tab-label">منو</span>' +
+					'</button>';
+			}
+
 			return '<a href="#/' + tab.name + '" class="tab' + (current === tab.name ? ' active' : '') + '" ' +
 				'aria-label="' + UI.esc(tab.label) + '"' + (current === tab.name ? ' aria-current="page"' : '') + '>' +
 				badge +
@@ -276,8 +283,6 @@
 		var unread = Number(counts.notifications_unread || 0);
 
 		var right = '';
-
-		right += '<button class="icon-btn" data-action="drawer" aria-label="منوی بخش‌ها">' + Icons.svg('menu', 20) + '</button>';
 
 		if (options.back) {
 			right += '<button class="icon-btn" data-action="back" aria-label="بازگشت">' + Icons.svg('back', 20) + '</button>';
@@ -336,8 +341,23 @@
 		var content = [];
 
 		if (modules.content) {
-			content.push({ path: 'content', icon: 'pen', label: 'نوشته‌ها و برگه‌ها' });
+			content.push({ path: 'content', icon: 'pen', label: 'نوشته‌ها' });
+			content.push({ path: 'content?type=page', icon: 'file', label: 'برگه‌ها' });
+
+			var contentCounts = (App.session && App.session.counts) || {};
+
+			(Array.isArray(contentCounts.post_types) ? contentCounts.post_types : []).forEach(function (type) {
+				if (type && type.slug) {
+					content.push({
+						path: 'content?type=' + encodeURIComponent(type.slug),
+						icon: 'file',
+						label: type.name || type.slug
+					});
+				}
+			});
+
 			content.push({ path: 'terms', icon: 'tag', label: 'طبقه‌بندی‌ها' });
+			content.push({ path: 'content?status=trash', icon: 'trash', label: 'زباله‌دان' });
 		}
 		if (modules.media) {
 			content.push({ path: 'media', icon: 'image', label: 'رسانه' });
@@ -402,6 +422,7 @@
 		groups.push({
 			title: 'برنامه',
 			items: [
+				{ path: 'more', icon: 'grid', label: 'همهٔ بخش‌ها', sub: 'فهرست کامل امکانات' },
 				{ path: 'settings', icon: 'sparkle', label: 'تنظیمات اپ' },
 				{ path: 'about', icon: 'shield', label: 'درباره' }
 			]
@@ -1567,8 +1588,12 @@
 			Lock.resetFailures();
 			App.locked = false;
 			App.bioPrompted = false;
-			document.body.classList.remove('lock-screen');
-			enterApp();
+
+			// کلاس صفحه قفل تا آماده‌شدن صفحهٔ اصلی می‌ماند تا کارت هنگام
+			// وارده‌شدن باریک نشود.
+			Promise.resolve(enterApp()).catch(function () {}).then(function () {
+				document.body.classList.remove('lock-screen');
+			});
 		}
 
 		function wrong(entered) {
@@ -2119,7 +2144,7 @@
 		/* ---------- آمار سایت ---------- */
 		var stats = [
 			{ label: 'نوشته', value: counts.posts || 0, icon: 'pen', nav: 'content' },
-			{ label: 'برگه', value: counts.pages || 0, icon: 'file', nav: 'content' },
+			{ label: 'برگه', value: counts.pages || 0, icon: 'file', nav: 'content?type=page' },
 			{ label: 'دیدگاه', value: counts.comments || 0, icon: 'comment', nav: 'comments' },
 			{ label: 'رسانه', value: counts.media || 0, icon: 'image', nav: 'media' }
 		];
@@ -2128,10 +2153,24 @@
 			stats.push({ label: 'محصول', value: counts.products || 0, icon: 'box', nav: 'products' });
 		}
 
-		// انواع سفارشی محتوا (فیلم، سریال، خبر، …) هم شمرده می‌شوند.
+		// انواع سفارشی محتوا (فیلم، سریال، خبر، صفحه فرود، وبلاگ، …) هم شمرده می‌شوند
+		// و هرکدام فهرست مخصوص خودش را باز می‌کند.
+		var customTypes = [];
+
 		(Array.isArray(counts.post_types) ? counts.post_types : []).forEach(function (type) {
+			if (!type || !type.slug) {
+				return;
+			}
+
+			customTypes.push(type);
+
 			if (Number(type.count) > 0) {
-				stats.push({ label: type.name, value: type.count, icon: 'video', nav: 'content' });
+				stats.push({
+					label: type.name,
+					value: type.count,
+					icon: 'video',
+					nav: 'content?type=' + encodeURIComponent(type.slug)
+				});
 			}
 		});
 
@@ -2148,11 +2187,11 @@
 		/* ---------- همه بخش‌های سایت ---------- */
 		var sections = [
 			{ path: 'content', icon: 'pen', label: 'نوشته‌ها' },
-			{ path: 'content', icon: 'file', label: 'برگه‌ها', type: 'page' },
+			{ path: 'content?type=page', icon: 'file', label: 'برگه‌ها' },
 			{ path: 'media', icon: 'image', label: 'رسانه' },
 			{ path: 'terms', icon: 'tag', label: 'طبقه‌بندی‌ها' },
 			{ path: 'comments', icon: 'comment', label: 'دیدگاه‌ها' },
-			{ path: 'content', icon: 'trash', label: 'زباله‌دان', status: 'trash' },
+			{ path: 'content?status=trash', icon: 'trash', label: 'زباله‌دان' },
 			{ path: 'users', icon: 'users', label: 'کاربران' },
 			{ path: 'plugins', icon: 'puzzle', label: 'افزونه‌ها' },
 			{ path: 'site', icon: 'globe', label: 'سایت و قالب' },
@@ -2169,14 +2208,21 @@
 			sections.splice(3, 0, { path: 'orders', icon: 'cart', label: 'سفارش‌ها' });
 		}
 
+		// انواع سفارشی محتوا (وبلاگ، صفحه فرود، فیلم، خبر و…) هرکدام کاشی جدا دارند.
+		customTypes.forEach(function (type) {
+			sections.push({
+				path: 'content?type=' + encodeURIComponent(type.slug),
+				icon: 'file',
+				label: type.name
+			});
+		});
+
 		html += '<details class="card fold-card">' +
 			'<summary class="fold-head"><span class="fold-title">' + Icons.svg('grid', 17) + ' همه بخش‌ها' +
 			'<span class="fold-count">' + UI.num(sections.length) + '</span></span>' +
 			'<span class="fold-chev">' + Icons.svg('chevron', 18) + '</span></summary>' +
 			'<div class="section-grid">' + sections.map(function (item) {
-				return '<button class="section-tile" data-section="' + item.path + '"' +
-					(item.type ? ' data-section-type="' + item.type + '"' : '') +
-					(item.status ? ' data-section-status="' + item.status + '"' : '') + '>' +
+				return '<button class="section-tile" data-section="' + UI.esc(item.path) + '">' +
 					'<span class="section-ico">' + Icons.svg(item.icon, 20) + '</span>' +
 					'<span>' + UI.esc(item.label) + '</span>' +
 					'</button>';
@@ -2384,21 +2430,6 @@
 
 					var section = event.target.closest('[data-section]');
 					if (section) {
-						var type = section.getAttribute('data-section-type');
-						var status = section.getAttribute('data-section-status');
-
-						if (window.__sbContentState) {
-							if (type) {
-								window.__sbContentState.type = type;
-								window.__sbContentState.page = 1;
-							}
-
-							if (status) {
-								window.__sbContentState.status = status;
-								window.__sbContentState.page = 1;
-							}
-						}
-
 						App.go(section.getAttribute('data-section'));
 						return;
 					}

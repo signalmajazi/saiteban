@@ -696,98 +696,243 @@
 
 	/* ---------- کاربران ---------- */
 
-	App.register('users', async function () {
+	var usersFocusSearch = false;
+
+	function userRoleLabel(user, roles) {
+		if (user.role_label) {
+			return user.role_label;
+		}
+
+		var match = (roles || []).filter(function (role) {
+			return role.slug === user.role;
+		})[0];
+
+		return (match && match.label) || user.role || 'کاربر';
+	}
+
+	App.register('users', async function (route) {
 		if (!App.module('users')) {
 			return { html: UI.empty('👥', 'بخش کاربران خاموش است.'), title: 'کاربران' };
 		}
 
-		var data = await API.get('/users', { per_page: 30 });
-		var roles = data.roles || [];
+		var query = route.query || new URLSearchParams();
+		var search = (query.get('q') || '').trim();
+		var roleFilter = query.get('role') || 'all';
+
+		var params = { search: search };
+		if (roleFilter && roleFilter !== 'all') {
+			params.role = roleFilter;
+		}
+
+		var first = await API.get('/users', Object.assign({ per_page: 100, page: 1 }, params));
+		var items = (first.items || []).slice();
+		var roles = first.roles || [];
+		var total = Number(first.total || items.length);
+		var pages = Math.max(1, Number(first.pages || Math.ceil(total / 100)));
+
+		// همهٔ کاربران سایت خوانده می‌شوند، نه فقط صفحهٔ اول؛ تا سقف ۳۰ صفحه.
+		for (var pageNo = 2; pageNo <= pages && pageNo <= 30 && items.length < 3000; pageNo++) {
+			var nextPage = await API.get('/users', Object.assign({ per_page: 100, page: pageNo }, params));
+			var batch = nextPage.items || [];
+
+			if (!batch.length) {
+				break;
+			}
+
+			items = items.concat(batch);
+		}
+
+		var adminCount = items.filter(function (user) {
+			return user.is_admin;
+		}).length;
+
+		var filtered = Boolean(search) || (roleFilter && roleFilter !== 'all');
 
 		var html =
-			'<button class="btn btn-primary btn-block" id="new-user" style="margin-bottom:12px">' + Icons.svg('plus', 16) + ' کاربر جدید</button>' +
-			'<div class="list">' + (data.items || []).map(function (user) {
-				var roleLabel = (roles.filter(function (role) {
-					return role.slug === user.role;
-				})[0] || {}).label || user.role;
+			'<div class="users-summary">' +
+			'<div class="users-stat"><strong>' + UI.num(total) + '</strong><span>' + (filtered ? 'نتیجهٔ فیلتر' : 'کل کاربران') + '</span></div>' +
+			'<div class="users-stat"><strong>' + UI.num(adminCount) + '</strong><span>مدیر سایت' + (filtered ? ' (در این فهرست)' : '') + '</span></div>' +
+			'<div class="users-stat"><strong>' + UI.num(Math.max(0, total - adminCount)) + '</strong><span>کاربر عادی</span></div>' +
+			'</div>' +
 
-				return '<div class="list-item" data-user="' + user.id + '">' +
-					'<img class="avatar" src="' + UI.esc(user.avatar) + '" alt="" loading="lazy" />' +
-					'<div class="main">' +
-					'<div class="title">' + UI.esc(user.name) + (user.is_self ? ' (شما)' : '') + '</div>' +
-					'<div class="meta"><span>' + UI.esc(roleLabel) + '</span><span>' + UI.esc(user.email) + '</span></div>' +
-					'</div>' +
-					'<span class="muted">›</span>' +
-					'</div>';
-			}).join('') + '</div>';
+			'<div class="users-tools">' +
+			'<div class="search"><input class="input" id="users-search" placeholder="جست‌وجوی نام، ایمیل یا نام کاربری" value="' + UI.esc(search) + '" /></div>' +
+			'<select class="select" id="users-role-filter" aria-label="فیلتر بر اساس نقش">' +
+			'<option value="all"' + (roleFilter === 'all' || !roleFilter ? ' selected' : '') + '>همهٔ نقش‌ها</option>' +
+			roles.map(function (role) {
+				return '<option value="' + UI.esc(role.slug) + '"' + (roleFilter === role.slug ? ' selected' : '') + '>' + UI.esc(role.label) + '</option>';
+			}).join('') +
+			'</select>' +
+			'<button class="btn btn-primary btn-block" id="new-user">' + Icons.svg('plus', 16) + ' کاربر جدید</button>' +
+			'</div>' +
+
+			(items.length
+				? '<div class="list">' + items.map(function (user) {
+					var roleLabel = userRoleLabel(user, roles);
+
+					return '<div class="list-item user-row" data-user="' + user.id + '">' +
+						'<img class="avatar" src="' + UI.esc(user.avatar) + '" alt="" loading="lazy" />' +
+						'<div class="main">' +
+						'<div class="title">' + UI.esc(user.name) +
+						(user.is_self ? ' <span class="pill">شما</span>' : '') +
+						(user.is_admin ? ' <span class="pill ok">مدیر</span>' : '') +
+						'</div>' +
+						'<div class="meta">' +
+						'<span class="role-chip">' + UI.esc(roleLabel) + '</span>' +
+						(user.email ? '<span class="user-contact" dir="ltr">' + UI.esc(user.email) + '</span>' : '') +
+						(user.phone ? '<span class="user-contact" dir="ltr">' + UI.esc(user.phone) + '</span>' : '') +
+						'</div>' +
+						'</div>' +
+						'<span class="muted">›</span>' +
+						'</div>';
+				}).join('') + '</div>'
+				: '<div class="empty-state">' +
+					'<div class="empty-icon">' + Icons.svg('users', 30) + '</div>' +
+					'<strong>کاربری پیدا نشد</strong>' +
+					'<p class="tiny muted">' + (filtered ? 'عبارت جست‌وجو یا نقش را عوض کنید.' : 'هنوز کاربری ثبت نشده است.') + '</p>' +
+					'</div>');
 
 		return {
 			html: html,
 			title: 'کاربران',
 			back: true,
 			mount: function (root) {
-				var users = data.items || [];
+				var searchInput = root.querySelector('#users-search');
+				var roleSelect = root.querySelector('#users-role-filter');
 
-				root.querySelectorAll('[data-user]').forEach(function (item) {
-					item.addEventListener('click', function () {
-						var id = Number(item.getAttribute('data-user'));
-						var user = users.filter(function (row) {
-							return row.id === id;
+				if (usersFocusSearch && searchInput) {
+					usersFocusSearch = false;
+					searchInput.focus();
+					searchInput.setSelectionRange(searchInput.value.length, searchInput.value.length);
+				}
+
+				function usersUrl(overrides) {
+					var state = { q: search, role: roleFilter };
+					Object.keys(overrides || {}).forEach(function (key) {
+						state[key] = overrides[key];
+					});
+
+					var parts = [];
+					if (state.q) {
+						parts.push('q=' + encodeURIComponent(state.q));
+					}
+					if (state.role && state.role !== 'all') {
+						parts.push('role=' + encodeURIComponent(state.role));
+					}
+
+					return 'users' + (parts.length ? '?' + parts.join('&') : '');
+				}
+
+				if (searchInput) {
+					searchInput.addEventListener('input', UI.debounce(function () {
+						usersFocusSearch = true;
+						App.go(usersUrl({ q: searchInput.value.trim() }), true);
+					}, 450));
+				}
+
+				if (roleSelect) {
+					roleSelect.addEventListener('change', function () {
+						App.go(usersUrl({ role: roleSelect.value }), true);
+					});
+				}
+
+				root.addEventListener('click', function (event) {
+					var row = event.target.closest('[data-user]');
+
+					if (row) {
+						var id = Number(row.getAttribute('data-user'));
+						var user = items.filter(function (item) {
+							return item.id === id;
 						})[0];
 
-						userSheet(user, roles);
-					});
-				});
-
-				root.querySelector('#new-user').addEventListener('click', function () {
-					UI.sheet({
-						title: 'کاربر جدید',
-						html:
-							'<div class="field"><label>نام کاربری</label><input class="input" id="nu-login" dir="ltr" /></div>' +
-							'<div class="field"><label>ایمیل</label><input class="input" id="nu-email" type="email" dir="ltr" /></div>' +
-							'<div class="field"><label>رمز عبور</label><input class="input" id="nu-pass" type="text" dir="ltr" placeholder="حداقل ۸ کاراکتر" /></div>' +
-							'<div class="field"><label>نقش</label><select class="select" id="nu-role">' +
-							roles.map(function (role) {
-								return '<option value="' + role.slug + '">' + UI.esc(role.label) + '</option>';
-							}).join('') +
-							'</select></div>' +
-							'<button class="btn btn-primary btn-block" id="nu-save">ساخت کاربر</button>',
-						onMount: function (sheet, close) {
-							sheet.querySelector('#nu-save').addEventListener('click', async function () {
-								try {
-									await API.post('/users', {
-										username: sheet.querySelector('#nu-login').value.trim(),
-										email: sheet.querySelector('#nu-email').value.trim(),
-										password: sheet.querySelector('#nu-pass').value,
-										role: sheet.querySelector('#nu-role').value
-									});
-									close();
-									UI.toast('کاربر ساخته شد', 'ok');
-									App.go('users', true);
-								} catch (error) {
-									UI.toast(error.message, 'err');
-								}
-							});
+						if (user) {
+							userSheet(user, roles);
 						}
-					});
+						return;
+					}
+
+					if (event.target.closest('#new-user')) {
+						openNewUserSheet(roles);
+					}
 				});
 			}
 		};
 	});
 
+	function openNewUserSheet(roles) {
+		UI.sheet({
+			title: 'کاربر جدید',
+			html:
+				'<div class="field"><label>نام کاربری</label><input class="input" id="nu-login" dir="ltr" /></div>' +
+				'<div class="field"><label>ایمیل</label><input class="input" id="nu-email" type="email" dir="ltr" /></div>' +
+				'<div class="field"><label>رمز عبور</label><input class="input" id="nu-pass" type="text" dir="ltr" placeholder="حداقل ۸ کاراکتر" /></div>' +
+				'<div class="field"><label>نقش</label><select class="select" id="nu-role">' +
+				roles.map(function (role) {
+					return '<option value="' + UI.esc(role.slug) + '">' + UI.esc(role.label) + '</option>';
+				}).join('') +
+				'</select></div>' +
+				'<button class="btn btn-primary btn-block" id="nu-save">ساخت کاربر</button>',
+			onMount: function (sheet, close) {
+				sheet.querySelector('#nu-save').addEventListener('click', async function () {
+					try {
+						await API.post('/users', {
+							username: sheet.querySelector('#nu-login').value.trim(),
+							email: sheet.querySelector('#nu-email').value.trim(),
+							password: sheet.querySelector('#nu-pass').value,
+							role: sheet.querySelector('#nu-role').value
+						});
+						close();
+						UI.toast('کاربر ساخته شد', 'ok');
+						App.go('users', true);
+					} catch (error) {
+						UI.toast(error.message, 'err');
+					}
+				});
+			}
+		});
+	}
+
 	function userSheet(user, roles) {
+		var roleLabel = userRoleLabel(user, roles);
+		var phone = String(user.phone || '').replace(/[^\d+]/g, '');
+
+		var contactHtml =
+			'<div class="contact-box">' +
+			'<div class="card-title">' + Icons.svg('send', 17) + ' ارتباط با کاربر</div>' +
+			(user.is_admin ? '<p class="tiny muted">این کاربر مدیر سایت است و به همهٔ بخش‌های پیشخوان دسترسی دارد.</p>' : '') +
+			(user.email
+				? '<div class="field"><label>ایمیل به ' + UI.esc(user.email) + '</label>' +
+					'<input class="input" id="us-mail-subject" placeholder="موضوع پیام" />' +
+					'<textarea class="textarea" id="us-mail-body" style="min-height:84px;margin-top:6px" placeholder="متن پیام…"></textarea></div>' +
+					'<button class="btn btn-primary btn-block" id="us-mail-send">' + Icons.svg('mail', 16) + ' ارسال ایمیل</button>'
+				: '<p class="tiny muted">ایمیلی برای این کاربر ثبت نشده است.</p>') +
+			(phone
+				? '<div class="contact-row">' +
+					'<a class="btn btn-sm" href="sms:' + UI.esc(phone) + '">' + Icons.svg('comment', 15) + ' پیامک</a>' +
+					'<a class="btn btn-sm" href="tel:' + UI.esc(phone) + '">' + Icons.svg('phone', 15) + ' تماس</a>' +
+					'</div>' +
+					'<p class="tiny muted" dir="ltr" style="text-align:center;margin-top:4px">' + UI.esc(phone) + '</p>'
+				: '<p class="tiny muted">شماره تلفنی برای این کاربر ثبت نشده است.</p>') +
+			'</div>';
+
 		UI.sheet({
 			title: user.name,
 			html:
 				'<div class="row" style="gap:12px;margin-bottom:14px">' +
 				'<img class="avatar" src="' + UI.esc(user.avatar) + '" alt="" style="width:56px;height:56px" />' +
-				'<div><div class="small">' + UI.esc(user.email) + '</div>' +
-				'<div class="tiny muted">' + UI.num(user.posts) + ' نوشته • عضویت ' + UI.relative(user.registered) + '</div></div>' +
+				'<div style="min-width:0">' +
+				'<div class="title" style="font-weight:700">' + UI.esc(user.name) +
+				(user.is_admin ? ' <span class="pill ok">مدیر</span>' : '') + '</div>' +
+				'<div class="tiny muted">' + UI.esc(roleLabel) + ' • ' + UI.num(user.posts) + ' نوشته • عضویت ' + UI.relative(user.registered) + '</div>' +
+				(user.email ? '<div class="tiny muted" dir="ltr" style="text-align:right">' + UI.esc(user.email) + '</div>' : '') +
 				'</div>' +
+				'</div>' +
+
+				contactHtml +
 
 				'<div class="field"><label>نقش</label><select class="select" id="us-role">' +
 				roles.map(function (role) {
-					return '<option value="' + role.slug + '"' + (role.slug === user.role ? ' selected' : '') + '>' + UI.esc(role.label) + '</option>';
+					return '<option value="' + UI.esc(role.slug) + '"' + (role.slug === user.role ? ' selected' : '') + '>' + UI.esc(role.label) + '</option>';
 				}).join('') +
 				'</select></div>' +
 				'<button class="btn btn-block" id="us-save-role">ذخیره نقش</button>' +
@@ -799,6 +944,31 @@
 				'<button class="btn btn-block" id="us-sessions" style="margin-top:10px">بستن همه نشست‌ها</button>' +
 				(!user.is_self ? '<button class="btn btn-danger btn-block" id="us-delete" style="margin-top:10px">حذف کاربر</button>' : ''),
 			onMount: function (sheet, close) {
+				var mailButton = sheet.querySelector('#us-mail-send');
+
+				if (mailButton) {
+					mailButton.addEventListener('click', async function () {
+						var subject = sheet.querySelector('#us-mail-subject').value.trim();
+						var body = sheet.querySelector('#us-mail-body').value.trim();
+
+						if (!subject || !body) {
+							UI.toast('موضوع و متن پیام را بنویسید.', 'err');
+							return;
+						}
+
+						mailButton.disabled = true;
+						try {
+							var result = await API.post('/users/' + user.id + '/email', { subject: subject, message: body });
+							UI.toast(result.message || 'ایمیل ارسال شد', 'ok');
+							sheet.querySelector('#us-mail-subject').value = '';
+							sheet.querySelector('#us-mail-body').value = '';
+						} catch (error) {
+							UI.toast(error.message, 'err');
+						}
+						mailButton.disabled = false;
+					});
+				}
+
 				sheet.querySelector('#us-save-role').addEventListener('click', async function () {
 					try {
 						await API.put('/users/' + user.id, { role: sheet.querySelector('#us-role').value });

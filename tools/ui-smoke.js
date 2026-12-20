@@ -55,7 +55,7 @@ const routes = {
 		device: { scope: 'admin', name: 'گوشی' },
 		user: { name: 'مدیر', email: 'a@b.c', can: { admin: true } },
 		modules: { content: 1, media: 1, comments: 1, health: 1, users: 1, plugins: 1, site: 1, resanyar: 1 },
-		counts: { posts: 12, pages: 3, comments: 4, media: 8, users: 2, products: 0, drafts: 1, comments_pending: 2 },
+		counts: { posts: 12, pages: 3, comments: 4, media: 8, users: 2, products: 0, drafts: 1, comments_pending: 2, post_types: [{ slug: 'movie', name: 'فیلم‌ها', count: 5 }, { slug: 'blog', name: 'وبلاگ', count: 0 }] },
 		license: {},
 		profile: { kind: 'video' }
 	},
@@ -64,7 +64,7 @@ const routes = {
 			site: { name: 'سایت نمونه', url: BASE, wp_version: '6.7', plugin_version: '2.5.0' },
 			device: { scope: 'admin' },
 			user: { name: 'مدیر', can: { admin: true } },
-			counts: { posts: 12, pages: 3, comments: 4, media: 8, users: 2, products: 0 },
+			counts: { posts: 12, pages: 3, comments: 4, media: 8, users: 2, products: 0, post_types: [{ slug: 'movie', name: 'فیلم‌ها', count: 5 }, { slug: 'blog', name: 'وبلاگ', count: 0 }] },
 			modules: { content: 1, media: 1, comments: 1, health: 1, users: 1, plugins: 1, site: 1 },
 			license: {}
 		},
@@ -94,7 +94,8 @@ const routes = {
 		items: [
 			{ slug: 'post', name: 'نوشته‌ها', count: 12 },
 			{ slug: 'movie', name: 'فیلم‌ها', count: 5 },
-			{ slug: 'page', name: 'برگه‌ها', count: 3 }
+			{ slug: 'page', name: 'برگه‌ها', count: 3 },
+			{ slug: 'blog', name: 'وبلاگ', count: 2 }
 		]
 	},
 	'/taxonomies': {
@@ -191,6 +192,51 @@ function payloadFor(url) {
 		});
 	}
 
+	if (route === '/users') {
+		const page = Math.max(1, parseInt(query.get('page') || '1', 10) || 1);
+		const perPage = Math.max(1, parseInt(query.get('per_page') || '25', 10) || 25);
+		const all = [{
+			id: 1, login: 'admin', name: 'مدیر اصلی', email: 'admin@example.test',
+			role: 'administrator', role_label: 'مدیر', roles: ['administrator'],
+			avatar: BASE + '/a.png', registered: '2025-01-01T00:00:00', posts: 3,
+			is_self: true, is_admin: true, phone: '09120000000', can_edit: true
+		}];
+
+		for (let i = 2; i <= 130; i++) {
+			all.push({
+				id: i, login: 'user' + i, name: 'کاربر ' + i, email: 'user' + i + '@example.test',
+				role: 'subscriber', role_label: 'مشترک', roles: ['subscriber'],
+				avatar: BASE + '/u.png', registered: '2025-06-01T00:00:00', posts: 0,
+				is_self: false, is_admin: false, phone: '', can_edit: true
+			});
+		}
+
+		return {
+			items: all.slice((page - 1) * perPage, page * perPage),
+			total: all.length,
+			pages: Math.ceil(all.length / perPage),
+			roles: [{ slug: 'administrator', label: 'مدیر' }, { slug: 'subscriber', label: 'مشترک' }],
+			page,
+			per_page: perPage
+		};
+	}
+
+	if (route === '/posts' && (query.get('type') === 'page' || query.get('type') === 'blog')) {
+		const status = query.get('status') === 'trash' ? 'trash' : 'publish';
+		const isPage = query.get('type') === 'page';
+
+		return {
+			items: [
+				{ id: 31, title: isPage ? 'برگه نمونه' : 'نوشتهٔ وبلاگ', status, excerpt: 'خلاصه', featured: '', modified: '2026-12-19T10:00:00' },
+				{ id: 32, title: (isPage ? 'برگه ' : 'نوشتهٔ ') + 'دوم', status: 'publish', excerpt: '', featured: '', modified: '2026-12-18T10:00:00' }
+			],
+			total: 2,
+			pages: 1,
+			page: 1,
+			status_counts: { any: 2, publish: 2, draft: 0, pending: 0, future: 0, trash: status === 'trash' ? 2 : 0 }
+		};
+	}
+
 	if (routes[route]) {
 		return routes[route];
 	}
@@ -227,7 +273,10 @@ function payloadFor(url) {
 	return { ok: true, items: [] };
 }
 
+window.__requests = [];
+
 window.fetch = function (url) {
+	window.__requests.push(String(url));
 	const text = JSON.stringify(payloadFor(String(url)));
 
 	return Promise.resolve({
@@ -519,6 +568,89 @@ function check(label, condition) {
 	await wait(500);
 	check('تب ویدیو فقط ویدیوها را نشان می‌دهد', app.querySelectorAll('.media-section').length === 1 &&
 		!!app.querySelector('[data-media="13"]') && !app.querySelector('[data-media="11"]'));
+
+	console.log('منوی پایین و مسیرهای مستقل:');
+	await go('#/dashboard');
+	check('دکمه منو در نوار پایین است', !!app.querySelector('.tabbar .tab-menu'));
+	check('دکمه منو از نوار بالا حذف شد', !app.querySelector('.topbar [data-action="drawer"]'));
+	app.querySelector('.tabbar .tab-menu').dispatchEvent(new window.Event('click', { bubbles: true }));
+	await wait(250);
+	check('کشوی منو از پایین باز شد', !!doc.querySelector('.drawer-root.open .drawer'));
+	check('منو برگه‌ها را جدا دارد', !!doc.querySelector('.drawer [href="#/content?type=page"]'));
+	check('منو وبلاگ را جدا دارد', !!doc.querySelector('.drawer [href="#/content?type=blog"]'));
+	check('منو قالب‌ها را جدا دارد', !!doc.querySelector('.drawer [href="#/themes"]'));
+	check('منو کاربران را دارد', !!doc.querySelector('.drawer [href="#/users"]'));
+	var drawerClose = doc.querySelector('.drawer [data-drawer-close]');
+	if (drawerClose) {
+		drawerClose.dispatchEvent(new window.Event('click', { bubbles: true }));
+		await wait(150);
+	}
+
+	await go('#/content?type=page');
+	check('برگه‌ها فهرست برگه را باز می‌کند', app.querySelector('.type-tabs .type-tab.active') &&
+		app.querySelector('.type-tabs .type-tab.active').getAttribute('data-type') === 'page');
+	check('برگه جدید پیشنهاد می‌شود', app.innerHTML.indexOf('برگه جدید') > -1);
+	check('درخواست نوشته‌ها با نوع page رفته', window.__requests.some(function (url) {
+		return /\/posts\?/.test(url) && decodeURIComponent(url).indexOf('type=page') > -1;
+	}));
+
+	await go('#/content?type=blog');
+	check('وبلاگ نوع سفارشی خودش را باز می‌کند', app.querySelector('.type-tabs .type-tab.active') &&
+		app.querySelector('.type-tabs .type-tab.active').getAttribute('data-type') === 'blog');
+	check('کارت وبلاگ و تیک انتخاب دارد', !!app.querySelector('.post-card [data-post-check]'));
+
+	var selectAll = app.querySelector('#post-select-all');
+	check('نوار عملیات دسته‌ای و انتخاب همه هست', !!selectAll && !!app.querySelector('#post-bulk'));
+	if (selectAll) {
+		selectAll.checked = true;
+		selectAll.dispatchEvent(new window.Event('change', { bubbles: true }));
+		check('انتخاب همه همه تیک‌ها را می‌زند', app.querySelectorAll('[data-post-check]:checked').length === 2);
+		check('شمارنده انتخاب درست است', app.querySelector('#post-bulk-count').textContent.indexOf(window.UI.num(2)) > -1);
+		check('دکمه‌های دسته‌ای فعال شدند', !app.querySelector('[data-post-bulk="trash"]').disabled);
+		app.querySelector('#post-bulk-clear').dispatchEvent(new window.Event('click', { bubbles: true }));
+		check('لغو انتخاب تیک‌ها را برمی‌دارد', app.querySelectorAll('[data-post-check]:checked').length === 0);
+		check('دکمه‌های دسته‌ای بی‌انتخاب غیرفعال‌اند', app.querySelector('[data-post-bulk="trash"]').disabled);
+	}
+	check('دکمه تکثیر روی نوشته‌ها نیست', !app.querySelector('[data-dup-post]'));
+
+	await go('#/content?type=page&status=trash');
+	check('زباله‌دان همین نوع را نشان می‌دهد', app.querySelector('.status-tabs [data-status="trash"].active') &&
+		!!app.querySelector('[data-restore-post]') && !!app.querySelector('[data-post-bulk="restore"]'));
+
+	await go('#/content/31');
+	await wait(400);
+	check('دکمه کپی در ویرایشگر حذف شد', !doc.querySelector('#duplicate-post'));
+
+	await go('#/users');
+	await wait(1200);
+	check('همهٔ ۱۳۰ کاربر خوانده شد', app.querySelectorAll('.list .user-row').length === 130);
+	check('شمارش کل کاربران درست است', app.querySelector('.users-summary').textContent.indexOf(window.UI.num(130)) > -1);
+	check('نشان مدیر کنار کاربر مدیر است', !!app.querySelector('.user-row .pill.ok'));
+	check('فیلتر نقش و جست‌وجو هست', !!app.querySelector('#users-role-filter') && !!app.querySelector('#users-search'));
+	var adminRow = app.querySelector('.user-row[data-user="1"]');
+	if (adminRow) {
+		adminRow.dispatchEvent(new window.Event('click', { bubbles: true }));
+		await wait(250);
+		check('پنجره کاربر فرم ایمیل دارد', !!doc.querySelector('#sheet-host #us-mail-send'));
+		check('پیامک و تماس برای کاربر با شماره هست', !!doc.querySelector('#sheet-host a[href^="sms:"]') && !!doc.querySelector('#sheet-host a[href^="tel:"]'));
+		var userBackdrop = doc.querySelector('#sheet-host .sheet-backdrop');
+		if (userBackdrop) {
+			userBackdrop.dispatchEvent(new window.Event('click', { bubbles: true }));
+			await wait(120);
+		}
+	}
+
+	console.log('افزونه و صفحه قفل:');
+	var cssText = fs.readFileSync(path.join(APP, 'css', 'app.css'), 'utf8');
+	var appJs = fs.readFileSync(path.join(APP, 'js', 'app.js'), 'utf8');
+	var headerPhp = fs.readFileSync(path.join(__dirname, '..', 'plugin', 'saiteban', 'admin', 'views', 'header.php'), 'utf8');
+	var connectPhp = fs.readFileSync(path.join(__dirname, '..', 'plugin', 'saiteban', 'admin', 'views', 'connect.php'), 'utf8');
+	var rsnAdmin = fs.readFileSync(path.join(__dirname, '..', 'plugin', 'saiteban', 'modules', 'resanyar', 'admin', 'class-resanyar-admin.php'), 'utf8');
+	check('کارت قفل همیشه تمام‌عرض است', /\.auth-wrap\s*\{[^}]*width:\s*100%/.test(cssText));
+	check('صفحه قفل تا آماده‌شدن اپ باریک نمی‌شود', appJs.indexOf('Promise.resolve(enterApp())') > -1);
+	check('زیرمنوی تمیز در سربرگ مشترک هست', headerPhp.indexOf('sb-subnav') > -1);
+	check('کارت «باز کردن در مرورگر» حذف شد', connectPhp.indexOf('در مرورگر باز کنید') === -1);
+	check('صفحه ارسال یک ردیف زیرمنو دارد نه دو ردیف', rsnAdmin.indexOf('render_tabs(') === -1 && rsnAdmin.indexOf("'icon'   => self::nav_icon( $slug )") > -1);
 
 	console.log('آمار داخل دکمه‌های بالای محتوا:');
 	await go('#/content');

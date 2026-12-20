@@ -6,6 +6,52 @@
 	window.__sbContentState = contentState;
 	var commentState = { status: 'hold', search: '' };
 	var mediaState = { search: '', mime: '', page: 1 };
+	var contentFocusSearch = false;
+
+	/**
+	 * ساخت نشانی صفحه محتوا با فیلترهای فعلی.
+	 *
+	 * @param {object} overrides مقدارهای جایگزین.
+	 * @returns {string}
+	 */
+	function contentUrl(overrides) {
+		var state = {
+			type: contentState.type,
+			status: contentState.status,
+			search: contentState.search,
+			page: contentState.page,
+			lang: contentState.lang
+		};
+		var key;
+
+		overrides = overrides || {};
+
+		for (key in overrides) {
+			if (Object.prototype.hasOwnProperty.call(overrides, key)) {
+				state[key] = overrides[key];
+			}
+		}
+
+		var params = [];
+
+		if (state.type && state.type !== 'post') {
+			params.push('type=' + encodeURIComponent(state.type));
+		}
+		if (state.status && state.status !== 'any') {
+			params.push('status=' + encodeURIComponent(state.status));
+		}
+		if (state.page && Number(state.page) > 1) {
+			params.push('page=' + encodeURIComponent(state.page));
+		}
+		if (state.lang) {
+			params.push('lang=' + encodeURIComponent(state.lang));
+		}
+		if (state.search) {
+			params.push('s=' + encodeURIComponent(state.search));
+		}
+
+		return 'content' + (params.length ? '?' + params.join('&') : '');
+	}
 
 	/* ---------- لیست محتوا ---------- */
 
@@ -16,10 +62,24 @@
 
 		if (route.id) {
 			if (route.id === 'new') {
+				var newType = route.query && route.query.get('type');
+				if (newType) {
+					contentState.type = newType;
+				}
 				return SBEditor.render(0);
 			}
 			return SBEditor.render(Number(route.id));
 		}
+
+		// فیلترهای این صفحه از آدرس خوانده می‌شوند تا هر بخش (برگه‌ها،
+		// قالب‌ها، وبلاگ، صفحه فرود و…) نشانی مستقل و قابل‌اشتراک داشته باشد
+		// و دکمه بازگشت مرورگر هم درست کار کند.
+		var query = route.query || new URLSearchParams();
+		contentState.type = query.get('type') || 'post';
+		contentState.status = query.get('status') || 'any';
+		contentState.page = Math.max(1, parseInt(query.get('page'), 10) || 1);
+		contentState.lang = query.get('lang') || '';
+		contentState.search = query.get('s') || '';
 
 		// انواع محتوای همین سایت (نوشته، برگه، فیلم، خبر، …).
 		var typeList = [];
@@ -109,6 +169,8 @@
 				'<button class="btn btn-primary" id="new-post">' + Icons.svg('plus', 18) + ' ' + (isPage ? 'برگه جدید' : 'نوشته جدید') + '</button>' +
 				'</div>';
 		} else {
+			var isTrashView = contentState.status === 'trash';
+
 			html += '<div class="post-cards">' + data.items.map(function (post) {
 				var excerpt = UI.trim(post.excerpt || '', 110);
 				var badges = '';
@@ -126,10 +188,6 @@
 				}
 
 				return '<article class="post-card" data-post="' + post.id + '">' +
-					(post.status === 'trash'
-						? '<button type="button" class="btn btn-sm btn-primary" data-restore-post="' + post.id + '" style="position:absolute;top:8px;inset-inline-end:8px;z-index:2">بازگردانی</button>'
-						: '') +
-					'<input type="checkbox" class="post-check" data-post-check="' + post.id + '" style="position:absolute;top:8px;inset-inline-start:8px;z-index:2" aria-label="انتخاب" />' +
 					'<div class="post-card-thumb">' +
 					(post.featured
 						? '<img src="' + UI.esc(post.featured_url || post.featured) + '" alt="" loading="lazy" />'
@@ -137,7 +195,12 @@
 					'</div>' +
 					'<div class="post-card-body">' +
 					'<div class="post-card-top">' + UI.statusPill(post.status) +
-					'<button type="button" class="btn btn-sm" data-dup-post="' + post.id + '" title="تکثیر" aria-label="تکثیر" style="padding:2px 8px">⧉</button>' +
+					(post.status === 'trash'
+						? '<button type="button" class="btn btn-sm btn-primary" data-restore-post="' + post.id + '">بازگردانی</button>'
+						: '') +
+					'<label class="post-check-wrap" title="انتخاب برای ویرایش یا حذف">' +
+					'<input type="checkbox" class="post-check" data-post-check="' + post.id + '" aria-label="انتخاب ' + UI.esc(post.title) + '" />' +
+					'</label>' +
 					'</div>' +
 					'<h3 class="post-card-title">' + UI.esc(post.title) + '</h3>' +
 					(excerpt ? '<p class="post-card-excerpt">' + UI.esc(excerpt) + '</p>' : '') +
@@ -148,16 +211,19 @@
 					'</div>' +
 					'</article>';
 			}).join('') + '</div>' +
-				'<div class="card" id="post-bulk" style="display:none">' +
-				'<div class="small" id="post-bulk-count" style="margin-bottom:8px"></div>' +
-				'<div class="row" style="gap:6px;flex-wrap:wrap">' +
-				'<button class="btn btn-sm" data-post-bulk="status" data-bulk-status="publish">انتشار</button>' +
-				'<button class="btn btn-sm" data-post-bulk="status" data-bulk-status="draft">پیش‌نویس</button>' +
-				'<button class="btn btn-sm" data-post-bulk="trash">زباله‌دان</button>' +
-				'<button class="btn btn-sm" data-post-bulk="restore">بازگردانی</button>' +
-				'<button class="btn btn-sm btn-danger" data-post-bulk="delete">حذف قطعی</button>' +
+				'<div class="bulk-bar" id="post-bulk">' +
+				'<label class="bulk-all"><input type="checkbox" id="post-select-all" /><span>انتخاب همه</span></label>' +
+				'<span class="bulk-count" id="post-bulk-count">هیچ موردی انتخاب نشده</span>' +
+				'<div class="bulk-actions">' +
+				(isTrashView
+					? '<button type="button" class="btn btn-sm" data-post-bulk="restore">بازگردانی</button>' +
+						'<button type="button" class="btn btn-sm btn-danger" data-post-bulk="delete">حذف قطعی</button>'
+					: '<button type="button" class="btn btn-sm" data-post-bulk="status" data-bulk-status="publish">انتشار</button>' +
+						'<button type="button" class="btn btn-sm" data-post-bulk="status" data-bulk-status="draft">پیش‌نویس</button>' +
+						'<button type="button" class="btn btn-sm" data-post-bulk="trash">زباله‌دان</button>' +
+						'<button type="button" class="btn btn-sm btn-danger" data-post-bulk="delete">حذف قطعی</button>') +
+				'<button type="button" class="btn btn-sm btn-ghost" id="post-bulk-clear">لغو</button>' +
 				'</div>' +
-				'<button class="btn btn-sm btn-block" id="post-bulk-clear" style="margin-top:6px">لغو انتخاب</button>' +
 				'</div>';
 
 			if (data.pages > 1) {
@@ -167,8 +233,6 @@
 					'<button class="btn btn-sm" data-page="' + (contentState.page + 1) + '"' + (contentState.page >= data.pages ? ' disabled' : '') + '>بعدی</button>' +
 					'</div>';
 			}
-
-
 		}
 
 		return {
@@ -177,17 +241,19 @@
 			mount: function (root) {
 				root.querySelectorAll('[data-type]').forEach(function (button) {
 					button.addEventListener('click', function () {
-						contentState.type = button.getAttribute('data-type');
-						contentState.page = 1;
-						App.go('content');
+						App.go(contentUrl({
+							type: button.getAttribute('data-type'),
+							page: 1
+						}));
 					});
 				});
 
 				root.querySelectorAll('[data-status]').forEach(function (button) {
 					button.addEventListener('click', function () {
-						contentState.status = button.getAttribute('data-status');
-						contentState.page = 1;
-						App.go('content');
+						App.go(contentUrl({
+							status: button.getAttribute('data-status'),
+							page: 1
+						}));
 					});
 				});
 
@@ -196,23 +262,34 @@
 						if (button.disabled) {
 							return;
 						}
-						contentState.page = Number(button.getAttribute('data-page'));
-						App.go('content');
+						App.go(contentUrl({ page: Number(button.getAttribute('data-page')) }));
 					});
 				});
 
 				var search = root.querySelector('#content-search');
-				search.addEventListener('input', UI.debounce(function () {
-					contentState.search = search.value.trim();
-					contentState.page = 1;
-					App.go('content');
-				}, 500));
+
+				if (search) {
+					if (contentFocusSearch) {
+						contentFocusSearch = false;
+						search.focus();
+						search.setSelectionRange(search.value.length, search.value.length);
+					}
+
+					search.addEventListener('input', UI.debounce(function () {
+						contentFocusSearch = true;
+						App.go(contentUrl({
+							search: search.value.trim(),
+							page: 1
+						}), true);
+					}, 500));
+				}
 
 				root.querySelectorAll('[data-lang]').forEach(function (button) {
 					button.addEventListener('click', function () {
-						contentState.lang = button.getAttribute('data-lang');
-						contentState.page = 1;
-						App.go('content');
+						App.go(contentUrl({
+							lang: button.getAttribute('data-lang'),
+							page: 1
+						}));
 					});
 				});
 
@@ -244,6 +321,7 @@
 				}
 
 				var bulkBar = root.querySelector('#post-bulk');
+				var selectAll = root.querySelector('#post-select-all');
 
 				function selectedPostIds() {
 					var ids = [];
@@ -256,107 +334,127 @@
 				}
 
 				function refreshPostBulk() {
+					var ids = selectedPostIds();
+					var checks = root.querySelectorAll('[data-post-check]');
+
+					checks.forEach(function (input) {
+						var card = input.closest('.post-card');
+						if (card) {
+							card.classList.toggle('is-selected', input.checked);
+						}
+					});
+
+					if (selectAll) {
+						selectAll.checked = checks.length > 0 && ids.length === checks.length;
+						selectAll.indeterminate = ids.length > 0 && ids.length < checks.length;
+						selectAll.disabled = checks.length === 0;
+					}
+
 					if (!bulkBar) {
 						return;
 					}
-					var ids = selectedPostIds();
-					bulkBar.style.display = ids.length ? '' : 'none';
+
 					var count = bulkBar.querySelector('#post-bulk-count');
 					if (count) {
-						count.textContent = UI.num(ids.length) + ' مورد انتخاب شد';
+						count.textContent = ids.length
+							? UI.num(ids.length) + ' مورد انتخاب شد'
+							: 'برای ویرایش یا حذف، موارد را تیک بزنید';
 					}
+
+					bulkBar.classList.toggle('has-selection', ids.length > 0);
+					bulkBar.querySelectorAll('[data-post-bulk]').forEach(function (button) {
+						button.disabled = ids.length === 0;
+					});
 				}
 
-				root.querySelectorAll('[data-post-check]').forEach(function (input) {
-					input.addEventListener('click', function (event) {
-						event.stopPropagation();
-					});
-					input.addEventListener('change', refreshPostBulk);
+				// تیک‌ها، انتخاب همه و دکمه‌های عملیات دسته‌ای با یک شنوندهٔ مشترک
+				// روی ریشهٔ صفحه مدیریت می‌شوند تا بعد از هر رندر دوباره وصل شوند.
+				root.addEventListener('change', function (event) {
+					var check = event.target.closest('[data-post-check]');
+
+					if (check) {
+						refreshPostBulk();
+						return;
+					}
+
+					if (event.target.id === 'post-select-all') {
+						var on = event.target.checked;
+						root.querySelectorAll('[data-post-check]').forEach(function (input) {
+							input.checked = on;
+						});
+						refreshPostBulk();
+					}
 				});
 
-				if (bulkBar) {
-					bulkBar.querySelectorAll('[data-post-bulk]').forEach(function (button) {
-						button.addEventListener('click', function (event) {
-							event.stopPropagation();
-							var action = button.getAttribute('data-post-bulk');
-							var ids = selectedPostIds();
-							if (!ids.length) {
-								return;
-							}
-							var payload = { action: action, ids: ids };
-							if (action === 'status') {
-								payload.status = button.getAttribute('data-bulk-status');
-							}
-							var confirmText = action === 'delete'
-								? 'این ' + UI.num(ids.length) + ' مورد برای همیشه حذف شوند؟'
-								: 'عملیات دسته‌ای روی ' + UI.num(ids.length) + ' مورد انجام شود؟';
-
-							UI.confirm(confirmText, async function () {
-								button.disabled = true;
-								try {
-									var result = await API.post('/posts/bulk', payload);
-									UI.toast(result.message || 'انجام شد', result.failed ? 'err' : 'ok');
-									App.go('content', true);
-								} catch (error) {
-									UI.toast(error.message, 'err');
-									button.disabled = false;
-								}
-							}, 'تأیید');
-						});
-					});
-
-					var clear = bulkBar.querySelector('#post-bulk-clear');
+				root.addEventListener('click', async function (event) {
+					var clear = event.target.closest('#post-bulk-clear');
 					if (clear) {
-						clear.addEventListener('click', function () {
-							root.querySelectorAll('[data-post-check]').forEach(function (input) {
-								input.checked = false;
-							});
-							refreshPostBulk();
+						root.querySelectorAll('[data-post-check]').forEach(function (input) {
+							input.checked = false;
 						});
+						refreshPostBulk();
+						return;
 					}
-				}
 
-				root.querySelectorAll('[data-dup-post]').forEach(function (button) {
-					button.addEventListener('click', async function (event) {
-						event.stopPropagation();
-						button.disabled = true;
+					var bulkButton = event.target.closest('[data-post-bulk]');
+					if (bulkButton) {
+						if (bulkButton.disabled) {
+							return;
+						}
+						var action = bulkButton.getAttribute('data-post-bulk');
+						var ids = selectedPostIds();
+						if (!ids.length) {
+							return;
+						}
+						var payload = { action: action, ids: ids };
+						if (action === 'status') {
+							payload.status = bulkButton.getAttribute('data-bulk-status');
+						}
+						var confirmText = action === 'delete'
+							? 'این ' + UI.num(ids.length) + ' مورد برای همیشه حذف شوند؟'
+							: 'عملیات دسته‌ای روی ' + UI.num(ids.length) + ' مورد انجام شود؟';
+
+						UI.confirm(confirmText, async function () {
+							bulkButton.disabled = true;
+							try {
+								var result = await API.post('/posts/bulk', payload);
+								UI.toast(result.message || 'انجام شد', result.failed ? 'err' : 'ok');
+								App.go(contentUrl(), true);
+							} catch (error) {
+								UI.toast(error.message, 'err');
+								bulkButton.disabled = false;
+							}
+						}, 'تأیید');
+						return;
+					}
+
+					var restore = event.target.closest('[data-restore-post]');
+					if (restore) {
+						restore.disabled = true;
+
 						try {
-							var result = await API.post('/posts/' + button.getAttribute('data-dup-post') + '/duplicate', {});
-							UI.toast(result.message || 'تکثیر شد', 'ok');
-							App.go('content', true);
+							await API.post('/posts/' + restore.getAttribute('data-restore-post') + '/restore', {});
+							UI.toast('بازگردانده شد', 'ok');
+							App.go(contentUrl(), true);
 						} catch (error) {
 							UI.toast(error.message, 'err');
-							button.disabled = false;
+							restore.disabled = false;
 						}
-					});
-				});
+						return;
+					}
 
-				root.querySelectorAll('[data-post]').forEach(function (item) {
-					item.addEventListener('click', function (event) {
-						// دکمه بازگردانی/انتخاب/تکثیر نباید ویرایشگر را باز کند.
-						if (event.target.closest('[data-restore-post], [data-post-check], [data-dup-post]')) {
+					var card = event.target.closest('[data-post]');
+					if (card) {
+						// تیک انتخاب نباید ویرایشگر را باز کند.
+						if (event.target.closest('[data-post-check], .post-check-wrap')) {
 							return;
 						}
 
-						App.go('content/' + item.getAttribute('data-post'));
-					});
+						App.go('content/' + card.getAttribute('data-post'));
+					}
 				});
 
-				root.querySelectorAll('[data-restore-post]').forEach(function (button) {
-					button.addEventListener('click', async function (event) {
-						event.stopPropagation();
-						button.disabled = true;
-
-						try {
-							await API.post('/posts/' + button.getAttribute('data-restore-post') + '/restore', {});
-							UI.toast('بازگردانده شد', 'ok');
-							App.go('content', true);
-						} catch (error) {
-							UI.toast(error.message, 'err');
-							button.disabled = false;
-						}
-					});
-				});
+				refreshPostBulk();
 
 				['#new-post', '#new-post-top'].forEach(function (selector) {
 					var node = root.querySelector(selector);
@@ -685,7 +783,6 @@
 								(media.is_image
 									? '<button class="btn btn-sm btn-primary" id="edit-file" style="flex:1">' + Icons.svg('pen', 14) + ' ویرایش و برش</button>'
 									: '') +
-								'<button class="btn btn-sm" id="copy-url" style="flex:1">کپی لینک</button>' +
 								'<button class="btn btn-sm" id="open-file" style="flex:1">باز کردن</button>' +
 								'</div>' +
 								'<button class="btn btn-sm btn-block" id="edit-meta" style="margin-top:8px">ویرایش عنوان، متن جایگزین و توضیح</button>' +
@@ -747,13 +844,6 @@
 										});
 									});
 								}
-
-								sheet.querySelector('#copy-url').addEventListener('click', function () {
-									if (navigator.clipboard) {
-										navigator.clipboard.writeText(media.url);
-									}
-									UI.toast('لینک کپی شد', 'ok');
-								});
 
 								sheet.querySelector('#open-file').addEventListener('click', function () {
 									window.open(media.url, '_blank', 'noopener');
