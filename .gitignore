@@ -1,4 +1,5 @@
 dist/
+ci-logs/
 *.zip
 .DS_Store
 .noqte/
