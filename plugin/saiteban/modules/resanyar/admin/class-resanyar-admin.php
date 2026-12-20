@@ -359,9 +359,19 @@ class Resanyar_Admin {
 		$bundled = ! defined( 'RESANYAR_STANDALONE' ) && class_exists( 'SB_Admin' );
 
 		if ( $bundled ) {
-			SB_Admin::render_site_header( 'send', 'ارسال خودکار مطالب به پیام‌رسان‌ها' );
+			$subnav = array();
+
+			foreach ( $pages as $slug => $item ) {
+				$subnav[] = array(
+					'label'  => $item['title'],
+					'url'    => self::page_url( $slug ),
+					'icon'   => self::nav_icon( $slug ),
+					'active' => $slug === $page,
+				);
+			}
+
+			SB_Admin::render_site_header( 'send', 'ارسال خودکار مطالب به پیام‌رسان‌ها', $subnav );
 			echo '<div class="rsn-wrap">';
-			$this->render_tabs( $page, $pages );
 		} else {
 			echo '<div class="wrap rsn-wrap" dir="rtl">';
 			$this->render_header( $page, $pages );
@@ -385,31 +395,6 @@ class Resanyar_Admin {
 		if ( $bundled ) {
 			echo '</div>';
 		}
-	}
-
-	/**
-	 * Render the secondary tab bar under the Siteban header.
-	 *
-	 * @param string $current Current page slug.
-	 * @param array  $pages   All pages.
-	 * @return void
-	 */
-	protected function render_tabs( $current, array $pages ) {
-		?>
-		<nav class="rsn-tabs" aria-label="<?php esc_attr_e( 'بخش‌های ارسال', 'resanyar' ); ?>">
-			<?php foreach ( $pages as $slug => $page ) : ?>
-				<?php $is_active = $slug === $current; ?>
-				<a
-					class="rsn-tabs__item<?php echo $is_active ? ' is-active' : ''; ?>"
-					href="<?php echo esc_url( self::page_url( $slug ) ); ?>"
-					<?php echo $is_active ? 'aria-current="page"' : ''; ?>
-				>
-					<span class="rsn-tabs__icon" aria-hidden="true"><?php echo self::nav_icon( $slug ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG. ?></span>
-					<span><?php echo esc_html( $page['title'] ); ?></span>
-				</a>
-			<?php endforeach; ?>
-		</nav>
-		<?php
 	}
 
 	/**

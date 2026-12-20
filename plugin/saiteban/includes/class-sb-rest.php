@@ -117,6 +117,7 @@ class SB_REST {
 			array( 'PUT', '/users/(?P<id>\d+)', array( 'SB_Users', 'update' ), 'admin', 'users' ),
 			array( 'POST', '/users/(?P<id>\d+)/password', array( 'SB_Users', 'password' ), 'admin', 'users' ),
 			array( 'POST', '/users/(?P<id>\d+)/revoke-sessions', array( 'SB_Users', 'revoke_sessions' ), 'admin', 'users' ),
+			array( 'POST', '/users/(?P<id>\d+)/email', array( 'SB_Users', 'email' ), 'admin', 'users' ),
 			array( 'DELETE', '/users/(?P<id>\d+)', array( 'SB_Users', 'destroy' ), 'admin', 'users' ),
 
 			// ووکامرس.

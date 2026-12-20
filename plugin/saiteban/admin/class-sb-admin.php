@@ -205,11 +205,13 @@ class SB_Admin {
 	/**
 	 * سربرگ مشترک همهٔ صفحات پیشخوان سایت‌بان.
 	 *
-	 * @param string $active  کلید صفحهٔ فعال.
+	 * @param string $active   کلید صفحهٔ فعال.
 	 * @param string $subtitle زیرعنوان.
+	 * @param array  $subnav   زیرمنوی اختیاری همین صفحه.
 	 */
-	public static function render_site_header( $active = 'dashboard', $subtitle = 'مدیریت سایت از گوشی' ) {
-		$nav = self::admin_nav();
+	public static function render_site_header( $active = 'dashboard', $subtitle = 'مدیریت سایت از گوشی', $subnav = array() ) {
+		$nav    = self::admin_nav();
+		$subnav = is_array( $subnav ) ? $subnav : array();
 		include SAITEBAN_DIR . 'admin/views/header.php';
 	}
 
@@ -357,7 +359,6 @@ class SB_Admin {
 
 		$last_code = get_transient( 'sb_last_code_' . get_current_user_id() );
 		$devices   = SB_Auth::list_devices();
-		$app_url   = SB_App::runtime_url();
 		$apk       = SB_App::apk_info();
 
 		$pair_url = '';

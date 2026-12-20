@@ -6,6 +6,7 @@
  * @var array  $nav     پیوندهای ناوبری.
  * @var string $active  کلید صفحهٔ فعال.
  * @var string $subtitle زیرعنوان.
+ * @var array  $subnav  زیرمنوی اختیاری همین صفحه (label, url, icon, active).
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -13,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 $active = isset( $active ) ? (string) $active : 'dashboard';
+$subnav = isset( $subnav ) && is_array( $subnav ) ? $subnav : array();
 ?>
 <div class="wrap sb-wrap">
 	<header class="sb-header">
@@ -37,3 +39,17 @@ $active = isset( $active ) ? (string) $active : 'dashboard';
 
 		<span class="sb-header__version">v<?php echo esc_html( SAITEBAN_VERSION ); ?></span>
 	</header>
+
+	<?php if ( ! empty( $subnav ) ) : ?>
+		<nav class="sb-subnav" aria-label="بخش‌های این صفحه">
+			<?php foreach ( $subnav as $item ) : ?>
+				<?php $is_active = ! empty( $item['active'] ); ?>
+				<a class="sb-subnav__item<?php echo $is_active ? ' is-active' : ''; ?>" href="<?php echo esc_url( $item['url'] ); ?>"<?php echo $is_active ? ' aria-current="page"' : ''; ?>>
+					<?php if ( ! empty( $item['icon'] ) ) : ?>
+						<span class="sb-subnav__icon" aria-hidden="true"><?php echo $item['icon']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG. ?></span>
+					<?php endif; ?>
+					<span><?php echo esc_html( $item['label'] ); ?></span>
+				</a>
+			<?php endforeach; ?>
+		</nav>
+	<?php endif; ?>

@@ -170,6 +170,59 @@
 	direction: ltr;
 }
 
+/* زیرمنوی صفحه‌های چندبخشی (مثل ارسال و انتشار)؛ یک ردیف تمیز و هم‌خانواده با سربرگ */
+.sb-subnav {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	padding: 6px;
+	margin: -8px 0 20px;
+	direction: rtl;
+	background: var(--sb-surface);
+	border: 1px solid var(--sb-line);
+	border-radius: 14px;
+	box-shadow: var(--sb-shadow);
+	font-family: var(--sb-font);
+}
+
+.sb-subnav__item {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 8px 13px;
+	border-radius: 10px;
+	color: #45526c !important;
+	font-size: 12.5px;
+	font-weight: 600;
+	line-height: 1.5;
+	white-space: nowrap;
+	text-decoration: none !important;
+	transition: background .15s ease, color .15s ease;
+}
+
+.sb-subnav__item:hover {
+	background: #f2f5fa;
+	color: #16213c !important;
+}
+
+.sb-subnav__item.is-active,
+.sb-subnav__item[aria-current="page"] {
+	background: var(--sb-brand-soft);
+	color: var(--sb-brand-strong) !important;
+	box-shadow: inset 0 0 0 1px rgba(27, 110, 90, .16);
+}
+
+.sb-subnav__icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	opacity: .78;
+}
+
+.sb-subnav__item.is-active .sb-subnav__icon {
+	opacity: 1;
+}
+
 /* ================= اجزای عمومی ================= */
 
 .sb-title {
@@ -1190,6 +1243,17 @@ textarea.sb-input {
 	.sb-nav {
 		order: 3;
 		flex-basis: 100%;
+	}
+
+	.sb-subnav {
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		-webkit-overflow-scrolling: touch;
+		scrollbar-width: none;
+	}
+
+	.sb-subnav::-webkit-scrollbar {
+		display: none;
 	}
 
 	.sb-hero {

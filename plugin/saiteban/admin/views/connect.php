@@ -5,7 +5,6 @@
  * @package Siteban
  * @var array  $last_code
  * @var array  $devices
- * @var string $app_url
  * @var string $pair_url
  * @var string $connect_url
  * @var array  $apk
@@ -80,21 +79,6 @@ $scope_labels = array(
 				</details>
 			<?php else : ?>
 				<p>در این بسته فایل APK نیست. نسخه کامل افزونه را از صفحه انتشار دانلود کنید تا اپ همراه آن بیاید.</p>
-			<?php endif; ?>
-		</div>
-
-		<div class="sb-card">
-			<h2>یا اپ را در مرورگر باز کنید</h2>
-			<p>این آدرس را در مرورگر گوشی باز کنید و از منوی مرورگر «افزودن به صفحه اصلی» را بزنید تا اپ روی گوشی نصب شود.</p>
-
-			<div class="sb-url-row">
-				<input type="text" readonly value="<?php echo esc_attr( $app_url ); ?>" class="sb-input sb-url" id="sb-app-url" />
-				<button type="button" class="button" data-copy="#sb-app-url">کپی</button>
-				<a class="button button-primary" href="<?php echo esc_url( $app_url ); ?>" target="_blank" rel="noopener">باز کردن</a>
-			</div>
-
-			<?php if ( ! SB_App::pretty_permalinks() ) : ?>
-				<p class="sb-warn">پیوندهای یکتا غیرفعال است. برای نصب کامل اپ، ساختار پیوند را در تنظیمات وردپرس فعال کنید.</p>
 			<?php endif; ?>
 		</div>
 

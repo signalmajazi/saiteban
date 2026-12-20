@@ -311,18 +311,109 @@ class SB_Users {
 	private static function shape( $user ) {
 		$roles = (array) $user->roles;
 
+		$role_names = wp_roles()->get_names();
+		$primary    = $roles ? reset( $roles ) : '';
+		$label      = '';
+
+		if ( '' !== $primary && isset( $role_names[ $primary ] ) ) {
+			$label = translate_user_role( $role_names[ $primary ] );
+		}
+
 		return array(
 			'id'         => (int) $user->ID,
 			'login'      => $user->user_login,
 			'name'       => $user->display_name,
 			'email'      => $user->user_email,
-			'role'       => $roles ? reset( $roles ) : '',
+			'role'       => $primary,
+			'role_label' => $label,
 			'roles'      => array_values( $roles ),
 			'avatar'     => get_avatar_url( $user->ID, array( 'size' => 96 ) ),
 			'registered' => $user->user_registered,
 			'posts'      => (int) count_user_posts( $user->ID, 'post' ),
 			'is_self'    => (int) $user->ID === get_current_user_id(),
+			'is_admin'   => self::is_admin_user( $user ),
+			'phone'      => self::phone_of( $user->ID ),
 			'can_edit'   => current_user_can( 'edit_user', $user->ID ),
+		);
+	}
+
+	/**
+	 * آیا این کاربر مدیر سایت است؟
+	 *
+	 * @param WP_User $user کاربر.
+	 * @return bool
+	 */
+	private static function is_admin_user( $user ) {
+		if ( in_array( 'administrator', (array) $user->roles, true ) ) {
+			return true;
+		}
+
+		return is_multisite() && is_super_admin( $user->ID );
+	}
+
+	/**
+	 * شماره تلفن ثبت‌شدهٔ کاربر (پروفایل ووکامرس یا متای سفارشی).
+	 *
+	 * @param int $user_id شناسهٔ کاربر.
+	 * @return string
+	 */
+	private static function phone_of( $user_id ) {
+		$keys = array( 'billing_phone', 'phone', 'mobile', 'shipping_phone' );
+
+		foreach ( $keys as $key ) {
+			$value = get_user_meta( $user_id, $key, true );
+
+			if ( is_string( $value ) && '' !== trim( $value ) ) {
+				return trim( $value );
+			}
+		}
+
+		return '';
+	}
+
+	/**
+	 * ارسال ایمیل به کاربر از پیشخوان.
+	 *
+	 * @param WP_REST_Request $request درخواست.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function email( $request ) {
+		$id   = (int) $request->get_param( 'id' );
+		$user = get_user_by( 'id', $id );
+
+		if ( ! $user ) {
+			return SB_Auth::error( 'sb_not_found', 'کاربر یافت نشد.', 404 );
+		}
+
+		$subject = sanitize_text_field( (string) $request->get_param( 'subject' ) );
+		$message = sanitize_textarea_field( (string) $request->get_param( 'message' ) );
+
+		if ( '' === $subject || '' === $message ) {
+			return SB_Auth::error( 'sb_missing', 'موضوع و متن پیام لازم است.', 400 );
+		}
+
+		if ( ! is_email( $user->user_email ) ) {
+			return SB_Auth::error( 'sb_bad_email', 'ایمیل این کاربر معتبر نیست.', 400 );
+		}
+
+		$sent = wp_mail( $user->user_email, $subject, $message );
+
+		SB_Activity::log(
+			'user_email_sent',
+			'user',
+			$id,
+			$sent ? 'ایمیل به کاربر ارسال شد: ' . $user->user_login : 'ارسال ایمیل ممکن نشد: ' . $user->user_login
+		);
+
+		if ( ! $sent ) {
+			return SB_Auth::error( 'sb_mail_failed', 'ارسال ایمیل ممکن نشد. تنظیمات ایمیل سایت یا افزونه SMTP را بررسی کنید.', 400 );
+		}
+
+		return rest_ensure_response(
+			array(
+				'ok'      => true,
+				'message' => 'ایمیل به ' . $user->user_email . ' ارسال شد.',
+			)
 		);
 	}
 }
