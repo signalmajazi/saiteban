@@ -744,6 +744,8 @@ class SB_Woo {
 			'category_list'  => $categories,
 			'tags'           => is_wp_error( $tag_names ) ? array() : array_values( $tag_names ),
 			'total_sales'    => (int) $product->get_total_sales(),
+			'virtual'        => (bool) $product->get_virtual(),
+			'downloadable'   => (bool) $product->get_downloadable(),
 			'can_edit'       => ! $product->is_type( 'variation' ),
 			'variations'     => $product->is_type( 'variable' ) ? count( $product->get_children() ) : 0,
 		);
@@ -758,11 +760,46 @@ class SB_Woo {
 				'height' => $product->get_height(),
 			);
 			$data['gallery']       = $gallery;
-			$data['virtual']       = (bool) $product->get_virtual();
-			$data['downloadable']  = (bool) $product->get_downloadable();
 			$data['stock_status']  = $product->get_stock_status();
 			$data['backorders']    = $product->get_backorders();
 			$data['image_id']      = $image_id;
+			$data['low_stock_amount'] = $product->get_low_stock_amount();
+			$data['image_full']    = $image_id ? wp_get_attachment_image_url( $image_id, 'large' ) : '';
+
+			// فایل‌های دانلودی محصول.
+			$downloads = array();
+
+			foreach ( (array) $product->get_downloads() as $download ) {
+				if ( ! is_object( $download ) ) {
+					continue;
+				}
+
+				$downloads[] = array(
+					'id'   => (string) $download->get_id(),
+					'name' => (string) $download->get_name(),
+					'file' => (string) $download->get_file(),
+				);
+			}
+
+			$data['downloads']        = $downloads;
+			$data['download_limit']   = (int) $product->get_download_limit();
+			$data['download_expiry']  = (int) $product->get_download_expiry();
+			$data['product_url']      = method_exists( $product, 'get_product_url' ) ? (string) $product->get_product_url() : '';
+			$data['button_text']      = method_exists( $product, 'get_button_text' ) ? (string) $product->get_button_text() : '';
+			$data['tax_status']       = $product->get_tax_status();
+			$data['tax_class']        = $product->get_tax_class();
+			$data['catalog_visibility'] = $product->get_catalog_visibility();
+			$data['menu_order']       = (int) $product->get_menu_order();
+			$data['sold_individually'] = (bool) $product->get_sold_individually();
+			$data['reviews_allowed']  = (bool) $product->get_reviews_allowed();
+			$data['purchase_note']    = $product->get_purchase_note();
+			$data['shipping_class_id'] = (int) $product->get_shipping_class_id();
+			$data['shipping_class']   = $product->get_shipping_class();
+			$data['upsell_ids']       = array_map( 'intval', (array) $product->get_upsell_ids() );
+			$data['cross_sell_ids']   = array_map( 'intval', (array) $product->get_cross_sell_ids() );
+			$data['sale_from']        = $product->get_date_on_sale_from() ? $product->get_date_on_sale_from()->getTimestamp() : null;
+			$data['sale_to']          = $product->get_date_on_sale_to() ? $product->get_date_on_sale_to()->getTimestamp() : null;
+			$data['type_label']       = $product->get_type() === 'external' ? 'خارجی' : ( $product->get_type() === 'variable' ? 'متغیر' : ( $product->get_type() === 'grouped' ? 'گروهی' : 'ساده' ) );
 			$data['attributes']    = array();
 			foreach ( $product->get_attributes() as $attribute ) {
 				$data['attributes'][] = array(
@@ -837,6 +874,138 @@ class SB_Woo {
 
 		if ( $request->has_param( 'downloadable' ) ) {
 			$product->set_downloadable( filter_var( $request->get_param( 'downloadable' ), FILTER_VALIDATE_BOOLEAN ) );
+		}
+
+		// لینک محصول و متن دکمه (مثل محصولات خارجی/وابسته).
+		if ( $request->has_param( 'product_url' ) && method_exists( $product, 'set_product_url' ) ) {
+			$product_url = trim( (string) $request->get_param( 'product_url' ) );
+			$product->set_product_url( '' === $product_url ? '' : esc_url_raw( $product_url ) );
+		}
+
+		if ( $request->has_param( 'button_text' ) && method_exists( $product, 'set_button_text' ) ) {
+			$product->set_button_text( sanitize_text_field( (string) $request->get_param( 'button_text' ) ) );
+		}
+
+		// فایل‌های دانلودی محصول.
+		if ( $request->has_param( 'downloads' ) ) {
+			$raw   = $request->get_param( 'downloads' );
+			$files = array();
+
+			if ( is_string( $raw ) ) {
+				$decoded = json_decode( $raw, true );
+				$raw     = is_array( $decoded ) ? $decoded : preg_split( '/[\r\n]+/', $raw );
+			}
+
+			if ( is_array( $raw ) ) {
+				foreach ( $raw as $row ) {
+					$file = '';
+					$name = '';
+					$id   = '';
+
+					if ( is_string( $row ) ) {
+						$file = trim( $row );
+					} elseif ( is_array( $row ) ) {
+						$file = trim( (string) ( $row['file'] ?? ( $row['url'] ?? '' ) ) );
+						$name = sanitize_text_field( (string) ( $row['name'] ?? '' ) );
+						$id   = sanitize_key( (string) ( $row['id'] ?? '' ) );
+					}
+
+					if ( '' === $file ) {
+						continue;
+					}
+
+					$file = wc_clean( $file );
+
+					if ( preg_match( '/^https?:\/\//i', $file ) ) {
+						$file = esc_url_raw( $file );
+					}
+
+					if ( '' === $file ) {
+						continue;
+					}
+
+					try {
+						$download = new WC_Product_Download();
+						$download->set_id( '' !== $id ? $id : wp_generate_uuid4() );
+
+						if ( '' === $name && function_exists( 'wc_get_filename_from_url' ) ) {
+							$name = wc_get_filename_from_url( $file );
+						}
+
+						$download->set_name( '' !== $name ? $name : 'فایل دانلودی' );
+						$download->set_file( $file );
+						$files[] = $download;
+					} catch ( Exception $error ) {
+						// فایل نامعتبر رد می‌شود؛ بقیه ذخیره می‌شوند.
+						continue;
+					}
+				}
+			}
+
+			$product->set_downloads( $files );
+		}
+
+		if ( $request->has_param( 'download_limit' ) ) {
+			$limit = trim( (string) $request->get_param( 'download_limit' ) );
+			$product->set_download_limit( '' === $limit ? -1 : max( -1, (int) $limit ) );
+		}
+
+		if ( $request->has_param( 'download_expiry' ) ) {
+			$expiry = trim( (string) $request->get_param( 'download_expiry' ) );
+			$product->set_download_expiry( '' === $expiry ? -1 : max( -1, (int) $expiry ) );
+		}
+
+		if ( $request->has_param( 'tax_status' ) ) {
+			$tax_status = sanitize_key( (string) $request->get_param( 'tax_status' ) );
+			if ( in_array( $tax_status, array( 'taxable', 'shipping', 'none' ), true ) ) {
+				$product->set_tax_status( $tax_status );
+			}
+		}
+
+		if ( $request->has_param( 'tax_class' ) ) {
+			$product->set_tax_class( sanitize_title( (string) $request->get_param( 'tax_class' ) ) );
+		}
+
+		if ( $request->has_param( 'catalog_visibility' ) ) {
+			$visibility = sanitize_key( (string) $request->get_param( 'catalog_visibility' ) );
+			if ( in_array( $visibility, array( 'visible', 'catalog', 'search', 'hidden' ), true ) ) {
+				$product->set_catalog_visibility( $visibility );
+			}
+		}
+
+		if ( $request->has_param( 'menu_order' ) ) {
+			$product->set_menu_order( (int) $request->get_param( 'menu_order' ) );
+		}
+
+		if ( $request->has_param( 'sold_individually' ) ) {
+			$product->set_sold_individually( filter_var( $request->get_param( 'sold_individually' ), FILTER_VALIDATE_BOOLEAN ) );
+		}
+
+		if ( $request->has_param( 'reviews_allowed' ) ) {
+			$product->set_reviews_allowed( filter_var( $request->get_param( 'reviews_allowed' ), FILTER_VALIDATE_BOOLEAN ) );
+		}
+
+		if ( $request->has_param( 'purchase_note' ) ) {
+			$product->set_purchase_note( wp_kses_post( (string) $request->get_param( 'purchase_note' ) ) );
+		}
+
+		if ( $request->has_param( 'shipping_class_id' ) ) {
+			$product->set_shipping_class_id( max( 0, (int) $request->get_param( 'shipping_class_id' ) ) );
+		}
+
+		if ( $request->has_param( 'upsell_ids' ) ) {
+			$product->set_upsell_ids( array_values( array_filter( array_map( 'absint', (array) $request->get_param( 'upsell_ids' ) ) ) ) );
+		}
+
+		if ( $request->has_param( 'cross_sell_ids' ) ) {
+			$product->set_cross_sell_ids( array_values( array_filter( array_map( 'absint', (array) $request->get_param( 'cross_sell_ids' ) ) ) ) );
+		}
+
+		foreach ( array( 'sale_from' => 'set_date_on_sale_from', 'sale_to' => 'set_date_on_sale_to' ) as $param => $setter ) {
+			if ( $request->has_param( $param ) ) {
+				$value = trim( (string) $request->get_param( $param ) );
+				$product->$setter( '' === $value ? null : $value );
+			}
 		}
 
 		if ( $request->has_param( 'manage_stock' ) ) {
@@ -1113,10 +1282,15 @@ class SB_Woo {
 			return $out;
 		};
 
+		$shipping_classes = taxonomy_exists( 'product_shipping_class' )
+			? get_terms( array( 'taxonomy' => 'product_shipping_class', 'hide_empty' => false, 'number' => 200 ) )
+			: array();
+
 		return rest_ensure_response(
 			array(
 				'categories' => $shape( $cats ),
 				'tags'       => $shape( $tags ),
+				'shipping_classes' => $shape( $shipping_classes ),
 				'statuses'   => array(
 					array( 'slug' => 'publish', 'label' => 'منتشرشده' ),
 					array( 'slug' => 'draft', 'label' => 'پیش‌نویس' ),

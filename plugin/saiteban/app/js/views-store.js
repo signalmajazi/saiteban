@@ -580,6 +580,47 @@
 
 	/* ================= ویرایش کامل محصول ================= */
 
+	function toLocalInput(ts) {
+		if (!ts) {
+			return '';
+		}
+
+		var date = new Date(Number(ts) * 1000);
+
+		if (isNaN(date.getTime())) {
+			return '';
+		}
+
+		function pad(n) {
+			return String(n).padStart(2, '0');
+		}
+
+		return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) +
+			'T' + pad(date.getHours()) + ':' + pad(date.getMinutes());
+	}
+
+	function fromLocalInput(value) {
+		if (!value) {
+			return '';
+		}
+
+		var date = new Date(value);
+
+		if (isNaN(date.getTime())) {
+			return '';
+		}
+
+		return date.toISOString();
+	}
+
+	function parseIdList(value) {
+		return String(value || '').split(/[,\s،]+/).map(function (part) {
+			return Number(part.trim());
+		}).filter(function (n) {
+			return n > 0;
+		});
+	}
+
 	App.register('product-edit', async function (route) {
 		if (!App.module('woo')) {
 			return noWoo();
@@ -597,9 +638,14 @@
 			name: '', status: 'draft', featured: false, regular_price: '', sale_price: '',
 			sku: '', description: '', short_description: '', virtual: false, downloadable: false,
 			stock: null, stock_status: 'instock', backorders: 'no', weight: '', dimensions: { length: '', width: '', height: '' },
-			image: '', gallery: [], category_list: [], tags: [], attributes: [], manage_stock: false
+			image: '', gallery: [], category_list: [], tags: [], attributes: [], manage_stock: false,
+			downloads: [], download_limit: -1, download_expiry: -1, product_url: '', button_text: '',
+			tax_status: 'taxable', tax_class: '', catalog_visibility: 'visible', menu_order: 0,
+			sold_individually: false, reviews_allowed: true, purchase_note: '', shipping_class_id: 0,
+			upsell_ids: [], cross_sell_ids: [], sale_from: null, sale_to: null, type: 'simple'
 		};
 
+		var isExternal = p.type === 'external';
 		var catIds = (p.category_list || []).map(function (c) { return Number(c.id); });
 		var galleryIds = (p.gallery || []).map(function (g) { return Number(g.id); });
 
@@ -607,6 +653,8 @@
 			{ slug: 'publish', label: 'منتشرشده' }, { slug: 'draft', label: 'پیش‌نویس' },
 			{ slug: 'pending', label: 'در انتظار بررسی' }, { slug: 'private', label: 'خصوصی' }
 		];
+
+		var shippingClasses = [{ id: 0, name: 'بدون کلاس ارسال' }].concat(terms.shipping_classes || []);
 
 		var html =
 			'<div class="card">' +
@@ -637,9 +685,29 @@
 			'<div class="field" style="flex:1"><label>قیمت عادی</label><input class="input" id="pe-regular" inputmode="decimal" value="' + UI.esc(p.regular_price || '') + '" /></div>' +
 			'<div class="field" style="flex:1"><label>قیمت فروش ویژه</label><input class="input" id="pe-sale" inputmode="decimal" value="' + UI.esc(p.sale_price === null || p.sale_price === '' ? '' : p.sale_price) + '" /></div>' +
 			'</div>' +
+			'<div class="row" style="gap:10px">' +
+			'<div class="field" style="flex:1"><label>شروع فروش ویژه</label><input class="input" type="datetime-local" id="pe-sale-from" value="' + UI.esc(toLocalInput(p.sale_from)) + '" /></div>' +
+			'<div class="field" style="flex:1"><label>پایان فروش ویژه</label><input class="input" type="datetime-local" id="pe-sale-to" value="' + UI.esc(toLocalInput(p.sale_to)) + '" /></div>' +
+			'</div>' +
 			'<div class="field"><label>SKU (کد کالا)</label><input class="input" id="pe-sku" dir="ltr" value="' + UI.esc(p.sku || '') + '" /></div>' +
 			'<label class="check-row"><input type="checkbox" id="pe-virtual"' + (p.virtual ? ' checked' : '') + ' /> محصول مجازی (بدون ارسال)</label>' +
 			'<label class="check-row"><input type="checkbox" id="pe-downloadable"' + (p.downloadable ? ' checked' : '') + ' /> محصول قابل دانلود</label>' +
+			'<p class="tiny muted" id="pe-virtual-hint" style="margin:6px 0 0' + (p.virtual ? '' : ';display:none') + '">محصول مجازی ارسال فیزیکی ندارد؛ با تیک «قابل دانلود» فایل‌های دانلودی همین‌جا نمایش داده می‌شوند.</p>' +
+
+			(isExternal
+				? '<div class="field" style="margin-top:10px"><label>لینک محصول (آدرس بیرونی)</label><input class="input" id="pe-product-url" dir="ltr" placeholder="https://example.com/product" value="' + UI.esc(p.product_url || '') + '" /></div>' +
+					'<div class="field"><label>متن دکمه</label><input class="input" id="pe-button-text" placeholder="خرید از فروشگاه" value="' + UI.esc(p.button_text || '') + '" /></div>'
+				: '') +
+			'</div>' +
+
+			'<div class="card' + (p.downloadable ? '' : ' hidden') + '" id="pe-download-box">' +
+			'<div class="card-title">' + Icons.svg('download', 17) + ' فایل‌های دانلودی</div>' +
+			'<div id="pe-downloads"></div>' +
+			'<button type="button" class="btn btn-sm" id="pe-add-download">' + Icons.svg('plus', 14) + ' افزودن فایل دانلودی</button>' +
+			'<div class="row" style="gap:10px;margin-top:10px">' +
+			'<div class="field" style="flex:1"><label>سقف تعداد دانلود (خالی = نامحدود)</label><input class="input" id="pe-dl-limit" inputmode="numeric" value="' + UI.esc(p.download_limit === -1 || p.download_limit === undefined || p.download_limit === null ? '' : p.download_limit) + '" /></div>' +
+			'<div class="field" style="flex:1"><label>اعتبار لینک — روز (خالی = نامحدود)</label><input class="input" id="pe-dl-expiry" inputmode="numeric" value="' + UI.esc(p.download_expiry === -1 || p.download_expiry === undefined || p.download_expiry === null ? '' : p.download_expiry) + '" /></div>' +
+			'</div>' +
 			'</div>' +
 
 			'<div class="card">' +
@@ -662,6 +730,29 @@
 			'<div class="field" style="flex:1"><label>عرض</label><input class="input" id="pe-width" inputmode="decimal" value="' + UI.esc((p.dimensions && p.dimensions.width) || '') + '" /></div>' +
 			'<div class="field" style="flex:1"><label>ارتفاع</label><input class="input" id="pe-height" inputmode="decimal" value="' + UI.esc((p.dimensions && p.dimensions.height) || '') + '" /></div>' +
 			'</div>' +
+			'<div class="field"><label>کلاس ارسال</label><select class="input" id="pe-shipping-class">' +
+			shippingClasses.map(function (sc) {
+				return '<option value="' + Number(sc.id) + '"' + (Number(p.shipping_class_id || 0) === Number(sc.id) ? ' selected' : '') + '>' + UI.esc(sc.name) + '</option>';
+			}).join('') + '</select></div>' +
+			'</div>' +
+
+			'<div class="card">' +
+			'<div class="card-title">نمایش و مالیات</div>' +
+			'<div class="field"><label>وضعیت مالیات</label><select class="input" id="pe-tax-status">' +
+			[{ s: 'taxable', l: 'مشمول مالیات' }, { s: 'shipping', l: 'فقط هزینه ارسال' }, { s: 'none', l: 'بدون مالیات' }].map(function (o) {
+				return '<option value="' + o.s + '"' + (p.tax_status === o.s ? ' selected' : '') + '>' + o.l + '</option>';
+			}).join('') + '</select></div>' +
+			'<div class="field"><label>کلاس مالیاتی</label><input class="input" id="pe-tax-class" dir="ltr" placeholder="standard" value="' + UI.esc(p.tax_class || '') + '" /></div>' +
+			'<div class="field"><label>نمایش محصول</label><select class="input" id="pe-visibility">' +
+			[{ s: 'visible', l: 'فروشگاه و جستجو' }, { s: 'catalog', l: 'فقط فروشگاه' }, { s: 'search', l: 'فقط جستجو' }, { s: 'hidden', l: 'پنهان' }].map(function (o) {
+				return '<option value="' + o.s + '"' + (p.catalog_visibility === o.s ? ' selected' : '') + '>' + o.l + '</option>';
+			}).join('') + '</select></div>' +
+			'<div class="field"><label>ترتیب نمایش (عدد کوچک‌تر = بالاتر)</label><input class="input" id="pe-menu-order" inputmode="numeric" value="' + UI.esc(Number(p.menu_order || 0)) + '" /></div>' +
+			'<label class="check-row"><input type="checkbox" id="pe-sold-individually"' + (p.sold_individually ? ' checked' : '') + ' /> فروش تکی (در هر سفارش فقط یک عدد)</label>' +
+			'<label class="check-row"><input type="checkbox" id="pe-reviews"' + (p.reviews_allowed !== false ? ' checked' : '') + ' /> اجازه ثبت دیدگاه برای این محصول</label>' +
+			'<div class="field"><label>یادداشت خرید (برای مشتری)</label><textarea class="input" id="pe-purchase-note" rows="2">' + UI.esc(p.purchase_note || '') + '</textarea></div>' +
+			'<div class="field"><label>محصولات پیشنهادی (شناسه‌ها با ویرگول)</label><input class="input" id="pe-upsells" dir="ltr" value="' + UI.esc((p.upsell_ids || []).join(', ')) + '" /></div>' +
+			'<div class="field"><label>محصولات مکمل (شناسه‌ها با ویرگول)</label><input class="input" id="pe-cross-sells" dir="ltr" value="' + UI.esc((p.cross_sell_ids || []).join(', ')) + '" /></div>' +
 			'</div>' +
 
 			'<div class="card">' +
@@ -699,6 +790,13 @@
 				var imageId = p.image_id ? Number(p.image_id) : 0;
 				var selectedCats = catIds.slice();
 				var gallery = galleryIds.slice();
+				var downloads = (p.downloads || []).map(function (d) {
+					return {
+						id: d.id || '',
+						name: d.name || '',
+						file: d.file || ''
+					};
+				});
 				var attrs = (p.attributes || []).map(function (a) {
 					return {
 						name: a.name || '',
@@ -711,7 +809,6 @@
 				function renderGallery() {
 					var box = root.querySelector('#pe-gallery');
 					box.innerHTML = gallery.map(function (gid, index) {
-						var found = (p.gallery || []).filter(function (g) { return Number(g.id) === Number(gid); })[0];
 						return '<span class="pill" style="gap:6px">' + UI.num(gid) +
 							' <button type="button" data-rm-gallery="' + index + '" style="border:0;background:none;color:inherit;cursor:pointer">×</button></span>';
 					}).join('') || '<span class="tiny muted">تصویری انتخاب نشده</span>';
@@ -749,8 +846,66 @@
 					});
 				}
 
+				function renderDownloads() {
+					var box = root.querySelector('#pe-downloads');
+
+					if (!downloads.length) {
+						box.innerHTML = '<p class="tiny muted" style="margin:0 0 8px">هنوز فایلی اضافه نشده. آدرس فایل (مثلاً لینک مستقیم یا فایل رسانه) را وارد کنید.</p>';
+						return;
+					}
+
+					box.innerHTML = downloads.map(function (d, index) {
+						return '<div class="dl-row" data-dl="' + index + '" style="border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px">' +
+							'<div class="row" style="gap:8px">' +
+							'<input class="input" data-dl-name placeholder="نام فایل (مثلاً کتاب PDF)" value="' + UI.esc(d.name || '') + '" style="flex:1;min-width:0" />' +
+							'<button type="button" class="btn btn-sm btn-ghost" data-dl-remove aria-label="حذف فایل">×</button>' +
+							'</div>' +
+							'<input class="input" data-dl-file dir="ltr" placeholder="https://example.com/file.zip" value="' + UI.esc(d.file || '') + '" style="margin-top:6px" />' +
+							'</div>';
+					}).join('');
+
+					box.querySelectorAll('[data-dl]').forEach(function (rowEl) {
+						var index = Number(rowEl.getAttribute('data-dl'));
+						rowEl.querySelector('[data-dl-name]').addEventListener('input', function (e) { downloads[index].name = e.target.value; });
+						rowEl.querySelector('[data-dl-file]').addEventListener('input', function (e) { downloads[index].file = e.target.value; });
+						rowEl.querySelector('[data-dl-remove]').addEventListener('click', function () {
+							downloads.splice(index, 1);
+							renderDownloads();
+						});
+					});
+				}
+
+				function toggleDigital() {
+					var isVirtual = root.querySelector('#pe-virtual').checked;
+					var isDownloadable = root.querySelector('#pe-downloadable').checked;
+
+					root.querySelector('#pe-download-box').classList.toggle('hidden', !isDownloadable);
+					root.querySelector('#pe-virtual-hint').style.display = (isVirtual || isDownloadable) ? '' : 'none';
+				}
+
+				root.querySelector('#pe-downloadable').addEventListener('change', function () {
+					// مثل پیشخوان ووکامرس: محصول قابل دانلود همیشه مجازی هم هست.
+					if (this.checked) {
+						root.querySelector('#pe-virtual').checked = true;
+					}
+					toggleDigital();
+				});
+
+				root.querySelector('#pe-virtual').addEventListener('change', toggleDigital);
+
+				root.querySelector('#pe-add-download').addEventListener('click', function () {
+					downloads.push({ id: '', name: '', file: '' });
+					renderDownloads();
+					var inputs = root.querySelectorAll('[data-dl-file]');
+					if (inputs.length) {
+						inputs[inputs.length - 1].focus();
+					}
+				});
+
 				renderGallery();
 				renderAttrs();
+				renderDownloads();
+				toggleDigital();
 
 				root.querySelector('#pe-add-attr').addEventListener('click', function () {
 					attrs.push({ name: '', values: '', visible: true, variation: false });
@@ -815,17 +970,28 @@
 					}
 
 					var manage = root.querySelector('#pe-manage').checked;
+					var isDownloadable = root.querySelector('#pe-downloadable').checked;
+					var dlLimit = root.querySelector('#pe-dl-limit').value.trim();
+					var dlExpiry = root.querySelector('#pe-dl-expiry').value.trim();
+
 					var payload = {
 						name: name,
 						status: root.querySelector('#pe-status').value,
 						featured: root.querySelector('#pe-featured').checked,
 						regular_price: root.querySelector('#pe-regular').value,
 						sale_price: root.querySelector('#pe-sale').value,
+						sale_from: fromLocalInput(root.querySelector('#pe-sale-from').value),
+						sale_to: fromLocalInput(root.querySelector('#pe-sale-to').value),
 						sku: root.querySelector('#pe-sku').value,
 						description: root.querySelector('#pe-desc').value,
 						short_description: root.querySelector('#pe-short').value,
 						virtual: root.querySelector('#pe-virtual').checked,
-						downloadable: root.querySelector('#pe-downloadable').checked,
+						downloadable: isDownloadable,
+						downloads: isDownloadable ? downloads.map(function (d) {
+							return { id: d.id || '', name: String(d.name || '').trim(), file: String(d.file || '').trim() };
+						}).filter(function (d) { return d.file; }) : [],
+						download_limit: dlLimit === '' ? -1 : Number(dlLimit),
+						download_expiry: dlExpiry === '' ? -1 : Number(dlExpiry),
 						manage_stock: manage,
 						stock_quantity: manage ? Number(root.querySelector('#pe-stock').value || 0) : null,
 						stock_status: root.querySelector('#pe-stock-status').value,
@@ -834,6 +1000,16 @@
 						length: root.querySelector('#pe-length').value,
 						width: root.querySelector('#pe-width').value,
 						height: root.querySelector('#pe-height').value,
+						shipping_class_id: Number(root.querySelector('#pe-shipping-class').value || 0),
+						tax_status: root.querySelector('#pe-tax-status').value,
+						tax_class: root.querySelector('#pe-tax-class').value,
+						catalog_visibility: root.querySelector('#pe-visibility').value,
+						menu_order: Number(root.querySelector('#pe-menu-order').value || 0),
+						sold_individually: root.querySelector('#pe-sold-individually').checked,
+						reviews_allowed: root.querySelector('#pe-reviews').checked,
+						purchase_note: root.querySelector('#pe-purchase-note').value,
+						upsell_ids: parseIdList(root.querySelector('#pe-upsells').value),
+						cross_sell_ids: parseIdList(root.querySelector('#pe-cross-sells').value),
 						image_id: imageId,
 						gallery_ids: gallery,
 						categories: selectedCats,
@@ -847,6 +1023,11 @@
 							};
 						})
 					};
+
+					if (isExternal) {
+						payload.product_url = root.querySelector('#pe-product-url').value.trim();
+						payload.button_text = root.querySelector('#pe-button-text').value.trim();
+					}
 
 					save.disabled = true;
 					try {

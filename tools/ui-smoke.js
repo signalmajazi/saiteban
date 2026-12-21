@@ -163,6 +163,28 @@ const routes = {
 	'/resanyar/stats': { items: [], total: 0, pages: 1, page: 1, totals: { success: 5, error: 1 }, summary: [], platforms: { eitaa: 'ایتا' } },
 	'/resanyar/logs': { items: [], total: 0 },
 	'/resanyar/posts': { items: [{ id: 5, title: 'خبر تازه', date: '2026-12-19' }] },
+	'/woo/products': {
+		items: [{
+			id: 9, name: 'کتاب PDF', status: 'publish', featured: false, sku: 'BK-1', type: 'simple',
+			price: 120000, regular_price: 120000, sale_price: null, stock: null, stock_status: 'instock',
+			manage_stock: false, image: '', permalink: BASE + '/product/book', categories: ['کتاب'], tags: [],
+			total_sales: 3, virtual: true, downloadable: true, can_edit: true, variations: 0
+		}],
+		total: 1, pages: 1, page: 1
+	},
+	'/woo/product-terms': {
+		categories: [{ id: 3, name: 'کتاب', parent: 0, count: 1 }],
+		tags: [{ id: 4, name: 'دانلودی', parent: 0, count: 1 }],
+		shipping_classes: [{ id: 8, name: 'پستی', parent: 0, count: 0 }],
+		statuses: [{ slug: 'publish', label: 'منتشرشده' }, { slug: 'draft', label: 'پیش‌نویس' }]
+	},
+	'/woo/products/9': {
+		id: 9, name: 'کتاب PDF', status: 'publish', featured: false, sku: 'BK-1', type: 'simple', type_label: 'ساده',
+		price: 120000, regular_price: 120000, sale_price: null, stock: null, stock_status: 'instock',
+		image: '', image_id: 0, gallery: [], permalink: BASE + '/product/book', categories: ['کتاب'],
+		category_list: [{ id: 3, name: 'کتاب', slug: 'book' }], tags: ['دانلودی'], total_sales: 3,
+		virtual: true, downloadable: true, can_edit: true, variations: 0
+	},
 	'/widgets': {
 		can_edit: true,
 		types: [{ slug: 'text', label: 'متن / HTML' }, { slug: 'search', label: 'جست‌وجو' }],
@@ -235,6 +257,10 @@ function payloadFor(url) {
 			page: 1,
 			status_counts: { any: 2, publish: 2, draft: 0, pending: 0, future: 0, trash: status === 'trash' ? 2 : 0 }
 		};
+	}
+
+	if (/^\/woo\/products\/\d+\/(update|price|stock)$/.test(route)) {
+		return routes['/woo/products/9'];
 	}
 
 	if (routes[route]) {
@@ -845,6 +871,45 @@ function check(label, condition) {
 		await wait(80);
 	}
 	check('پنجره اسکنر QR بسته می‌شود', !doc.querySelector('#sheet-host .qr-scanner'));
+
+	console.log('محصولات ووکامرس:');
+	await go('#/products');
+	check('لیست محصولات نشان مجازی و دانلودی دارد', !!app.querySelector('[data-product="9"]') &&
+		app.querySelector('[data-product="9"]').textContent.indexOf('مجازی') > -1 &&
+		app.querySelector('[data-product="9"]').textContent.indexOf('دانلودی') > -1);
+	await go('#/products/9');
+	check('صفحه محصول لینک محصول و کلید کپی دارد', !!app.querySelector('[data-copy-link]'));
+	check('صفحه محصول نوع مجازی/دانلودی را نشان می‌دهد', app.textContent.indexOf('قابل دانلود') > -1 && !!app.querySelector('#save-digital'));
+	await go('#/product-edit/9');
+	check('فرم ویرایش محصول فایل‌های دانلودی را نشان می‌دهد', !!app.querySelector('#pe-downloads') && !!app.querySelector('#pe-add-download') &&
+		!app.querySelector('#pe-download-box').classList.contains('hidden'));
+	check('فرم ویرایش فیلدهای مالیات، نمایش، ارسال و فروش ویژه دارد', !!app.querySelector('#pe-tax-status') &&
+		!!app.querySelector('#pe-visibility') && !!app.querySelector('#pe-shipping-class') && !!app.querySelector('#pe-sale-from') &&
+		!!app.querySelector('#pe-purchase-note') && !!app.querySelector('#pe-upsells'));
+	app.querySelector('#pe-add-download').dispatchEvent(new window.Event('click', { bubbles: true }));
+	await wait(40);
+	var dlRows = app.querySelectorAll('#pe-downloads [data-dl]');
+	check('دکمه افزودن فایل دانلودی ردیف می‌سازد', dlRows.length === 1);
+	if (dlRows.length) {
+		var dlName = dlRows[0].querySelector('[data-dl-name]');
+		var dlFile = dlRows[0].querySelector('[data-dl-file]');
+		dlName.value = 'کتاب نمونه';
+		dlName.dispatchEvent(new window.Event('input', { bubbles: true }));
+		dlFile.value = 'https://example.test/book.pdf';
+		dlFile.dispatchEvent(new window.Event('input', { bubbles: true }));
+	}
+	app.querySelector('#pe-virtual').checked = true;
+	app.querySelector('#pe-downloadable').checked = true;
+	app.querySelector('#pe-downloadable').dispatchEvent(new window.Event('change', { bubbles: true }));
+	var beforeSave = window.__requestsMeta.length;
+	app.querySelector('#pe-save').dispatchEvent(new window.Event('click', { bubbles: true }));
+	await wait(80);
+	var saveReq = window.__requestsMeta.slice(beforeSave).filter(function (req) {
+		return req.url.indexOf('/woo/products/9/update') > -1 && req.method === 'POST';
+	})[0];
+	check('ذخیره محصول فایل دانلودی و فیلدهای جدید را می‌فرستد', !!saveReq && saveReq.url.indexOf('/woo/products/9/update') > -1 &&
+		saveReq.body.indexOf('book.pdf') > -1 && saveReq.body.indexOf('downloadable') > -1 &&
+		saveReq.body.indexOf('catalog_visibility') > -1 && saveReq.body.indexOf('tax_status') > -1);
 
 	if (pageErrors.length) {
 		console.log('\nخطاهای صفحه:');

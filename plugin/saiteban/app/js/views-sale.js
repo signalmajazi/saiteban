@@ -270,6 +270,8 @@
 					'<div class="meta">' +
 					'<span>' + UI.money(product.price, symbol) + '</span>' +
 					'<span>' + UI.esc(stockText) + '</span>' +
+					(product.virtual ? '<span class="pill info">مجازی</span>' : '') +
+					(product.downloadable ? '<span class="pill">دانلودی</span>' : '') +
 					'</div>' +
 					'</div>' +
 					UI.statusPill(product.stock_status) +
@@ -319,6 +321,20 @@
 		var product = await API.get('/woo/products/' + id);
 		var symbol = (App.session.site && App.session.site.currency_symbol) || '';
 
+		var badges = [];
+		if (product.virtual) {
+			badges.push('<span class="pill info">مجازی</span>');
+		}
+		if (product.downloadable) {
+			badges.push('<span class="pill">دانلودی</span>');
+		}
+		if (product.featured) {
+			badges.push('<span class="pill warn">ویژه</span>');
+		}
+		if (product.type_label) {
+			badges.push('<span class="pill">' + UI.esc(product.type_label) + '</span>');
+		}
+
 		var html =
 			'<div class="card">' +
 			'<div class="row" style="gap:12px">' +
@@ -326,7 +342,7 @@
 			'<div style="flex:1;min-width:0">' +
 			'<div style="font-weight:700">' + UI.esc(product.name) + '</div>' +
 			'<div class="tiny muted">SKU: ' + UI.esc(product.sku || '—') + ' • ' + UI.num(product.total_sales) + ' فروش</div>' +
-			'<div style="margin-top:6px">' + UI.statusPill(product.stock_status) + '</div>' +
+			'<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">' + UI.statusPill(product.stock_status) + badges.join('') + '</div>' +
 			'</div>' +
 			'</div>' +
 
@@ -334,7 +350,41 @@
 			'<div class="metric"><span class="label">قیمت</span><div class="value" style="font-size:15px">' + UI.money(product.price, symbol) + '</div></div>' +
 			'<div class="metric"><span class="label">موجودی</span><div class="value">' + (product.stock === null ? '—' : UI.num(product.stock)) + '</div></div>' +
 			'</div>' +
-			'</div>';
+
+			(product.short_description ? '<div class="tiny muted" style="margin-top:10px">' + UI.esc(UI.trim(String(product.short_description).replace(/<[^>]+>/g, ' '), 200)) + '</div>' : '') +
+			'</div>' +
+
+			(product.permalink
+				? '<div class="card">' +
+					'<div class="card-title">لینک محصول</div>' +
+					'<div class="tiny muted" dir="ltr" style="word-break:break-all;margin-bottom:8px">' + UI.esc(product.permalink) + '</div>' +
+					'<div class="row" style="gap:8px">' +
+					'<a class="btn btn-sm" style="flex:1" href="' + UI.esc(product.permalink) + '" target="_blank" rel="noopener">' + Icons.svg('eye', 14) + ' مشاهده صفحه</a>' +
+					'<button type="button" class="btn btn-sm" style="flex:1" data-copy-link="' + UI.esc(product.permalink) + '">' + Icons.svg('link', 14) + ' کپی لینک</button>' +
+					'</div>' +
+					'</div>'
+				: '') +
+
+			(product.downloadable
+				? '<div class="card">' +
+					'<div class="card-title">' + Icons.svg('download', 17) + ' فایل‌های دانلودی</div>' +
+					((product.downloads || []).length
+						? (product.downloads || []).map(function (file) {
+							return '<div class="row-between small" style="gap:8px;padding:8px 0;border-bottom:1px dashed var(--line)">' +
+								'<div style="min-width:0;flex:1">' +
+								'<div style="font-weight:600">' + UI.esc(file.name || 'فایل دانلودی') + '</div>' +
+								'<div class="tiny muted" dir="ltr" style="word-break:break-all">' + UI.esc(file.file || '') + '</div>' +
+								'</div>' +
+								(file.file ? '<button type="button" class="btn btn-sm" data-copy-link="' + UI.esc(file.file) + '">کپی</button>' : '') +
+								'</div>';
+						}).join('')
+						: '<p class="tiny muted" style="margin:0">فایلی برای این محصول ثبت نشده است. از «ویرایش کامل محصول» اضافه کنید.</p>') +
+					'<div class="tiny muted" style="margin-top:8px">' +
+					'سقف دانلود: ' + (Number(product.download_limit) === -1 || product.download_limit === undefined || product.download_limit === null ? 'نامحدود' : UI.num(product.download_limit)) +
+					' • اعتبار لینک: ' + (Number(product.download_expiry) === -1 || product.download_expiry === undefined || product.download_expiry === null ? 'نامحدود' : UI.num(product.download_expiry) + ' روز') +
+					'</div>' +
+					'</div>'
+				: '');
 
 		if (!product.can_edit) {
 			html += '<div class="notice warn">این محصول از نوع متغیر است؛ قیمت و موجودی هر تنوع باید در پیشخوان مدیریت شود.</div>' +
@@ -359,6 +409,13 @@
 				'</div>' +
 
 					'<div class="card">' +
+				'<div class="card-title">نوع محصول</div>' +
+				'<label class="check-row"><input type="checkbox" id="quick-virtual"' + (product.virtual ? ' checked' : '') + ' /> محصول مجازی (بدون ارسال)</label>' +
+				'<label class="check-row"><input type="checkbox" id="quick-downloadable"' + (product.downloadable ? ' checked' : '') + ' /> محصول قابل دانلود</label>' +
+				'<button class="btn btn-block" id="save-digital" style="margin-top:8px">ذخیره نوع محصول</button>' +
+				'</div>' +
+
+				'<div class="card">' +
 				'<button class="btn btn-primary btn-block" data-full-edit>' + Icons.svg('pen', 15) + ' ویرایش کامل محصول</button>' +
 				'<button class="btn btn-block" data-admin style="margin-top:8px">مشاهده در پیشخوان</button>' +
 				'</div>';
@@ -369,6 +426,22 @@
 			title: 'محصول',
 			back: true,
 			mount: function (root) {
+				root.querySelectorAll('[data-copy-link]').forEach(function (button) {
+					button.addEventListener('click', function () {
+						var link = button.getAttribute('data-copy-link') || '';
+
+						if (navigator.clipboard && navigator.clipboard.writeText) {
+							navigator.clipboard.writeText(link).then(function () {
+								UI.toast('لینک کپی شد', 'ok');
+							}).catch(function () {
+								UI.toast('کپی لینک ممکن نشد', 'err');
+							});
+						} else {
+							UI.toast('کپی لینک در این دستگاه پشتیبانی نمی‌شود', 'err');
+						}
+					});
+				});
+
 				var fullEdit = root.querySelector('[data-full-edit]');
 				if (fullEdit) {
 					fullEdit.addEventListener('click', function () {
@@ -381,6 +454,32 @@
 					admin.addEventListener('click', function () {
 						var base = (App.session.site && App.session.site.url) || location.origin;
 						window.open(base.replace(/\/$/, '') + '/wp-admin/post.php?post=' + id + '&action=edit', '_blank', 'noopener');
+					});
+				}
+
+				var quickDownloadable = root.querySelector('#quick-downloadable');
+				var quickVirtual = root.querySelector('#quick-virtual');
+				if (quickDownloadable && quickVirtual) {
+					quickDownloadable.addEventListener('change', function () {
+						if (quickDownloadable.checked) {
+							quickVirtual.checked = true;
+						}
+					});
+					root.querySelector('#save-digital').addEventListener('click', async function () {
+						var button = this;
+						button.disabled = true;
+						try {
+							await API.post('/woo/products/' + id + '/update', {
+								virtual: quickVirtual.checked,
+								downloadable: quickDownloadable.checked
+							});
+							UI.toast('نوع محصول ذخیره شد', 'ok');
+							App.go('products/' + id, true);
+						} catch (error) {
+							UI.toast(error.message, 'err');
+						} finally {
+							button.disabled = false;
+						}
 					});
 				}
 
