@@ -109,7 +109,7 @@ public class MainActivity extends Activity {
 		settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
 
 		// نشانه‌گذاری تا خود اپ بداند داخل APK اجرا می‌شود.
-		settings.setUserAgentString(settings.getUserAgentString() + " SitebanApp/2.19.0");
+		settings.setUserAgentString(settings.getUserAgentString() + " SitebanApp/2.20.0");
 
 		// پل بومی برای اثر انگشت/چهره (WebView خودش WebAuthn ندارد).
 		webView.addJavascriptInterface(new NativeBridge(), "SitebanNative");
@@ -632,7 +632,7 @@ public class MainActivity extends Activity {
 			} catch (Exception error) {
 				// نادیده
 			}
-			return "2.19.0";
+			return "2.20.0";
 		}
 	}
 
