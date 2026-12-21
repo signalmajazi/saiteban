@@ -311,7 +311,7 @@ window.scrollTo = () => {};
 /* ---------- بارگذاری اسکریپت‌های واقعی اپ ---------- */
 
 const scripts = [
-	'icons.js', 'store.js', 'ui.js', 'image-editor.js', 'api.js', 'qr.js', 'lock.js', 'app.js',
+	'icons.js', 'store.js', 'ui.js', 'image-editor.js', 'api.js', 'qr.js', 'jsqr.js', 'scanner.js', 'lock.js', 'app.js',
 	'views-sale.js', 'views-store.js', 'editor.js', 'views-content.js', 'views-system.js', 'views-site.js', 'views-resanyar.js'
 ];
 
@@ -833,6 +833,18 @@ function check(label, condition) {
 	await wait(500);
 	check('کارت رسانیار در ویرایشگر ساخته شد', !!app.querySelector('#resanyar-editor-host [data-ry-ed-plat="eitaa"]'));
 	check('وضعیت ارسال و زمان‌بندی در کارت هست', !!app.querySelector('[data-ry-ed-schedule]') && !!app.querySelector('[data-ry-ed-save]'));
+
+	console.log('اسکنر QR:');
+	check('تابع scanQR و دیکودر jsQR بارگذاری شدند', typeof window.scanQR === 'function' && typeof window.jsQR === 'function');
+	window.scanQR(function () {});
+	await wait(80);
+	check('پنجره اسکنر QR باز می‌شود', !!doc.querySelector('#sheet-host .qr-scanner') && !!doc.querySelector('#qr-video') && !!doc.querySelector('#qr-file-btn'));
+	var qrBackdrop = doc.querySelector('#sheet-host .sheet-backdrop');
+	if (qrBackdrop) {
+		qrBackdrop.dispatchEvent(new window.Event('click', { bubbles: true }));
+		await wait(80);
+	}
+	check('پنجره اسکنر QR بسته می‌شود', !doc.querySelector('#sheet-host .qr-scanner'));
 
 	if (pageErrors.length) {
 		console.log('\nخطاهای صفحه:');

@@ -1,5 +1,6 @@
 package ir.siteban.app;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.KeyguardManager;
@@ -14,6 +15,7 @@ import android.provider.Settings;
 import android.view.KeyEvent;
 import android.view.View;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -46,11 +48,15 @@ public class MainActivity extends Activity {
 
 	private static final int FILE_CHOOSER_REQUEST = 4021;
 	private static final int DEVICE_CREDENTIAL_REQUEST = 4022;
+	private static final int CAMERA_PERMISSION_REQUEST = 4023;
 
 	private WebView webView;
 	private ProgressBar progress;
 	private ValueCallback<Uri[]> filePathCallback;
 	private String pendingBioId;
+
+	/** درخواست دوربین صفحه که منتظر اجازه کاربر است. */
+	private PermissionRequest pendingCameraRequest;
 
 	/** مبدأ بیرونی که داخل همین WebView باز است (مثلاً پیشخوان وردپرس). */
 	private String inAppOrigin;
@@ -226,6 +232,65 @@ public class MainActivity extends Activity {
 		});
 
 		webView.setWebChromeClient(new WebChromeClient() {
+			/**
+			 * اجازه دوربین برای اسکنر QR.
+			 *
+			 * WebView به‌تنهایی دوربین را به صفحه نمی‌دهد و اول باید این
+			 * درخواست را تأیید کند؛ وگرنه getUserMedia همیشه رد می‌شود.
+			 * فقط صفحه خود اپ یا سایت متصل اجازه می‌گیرند.
+			 */
+			@Override
+			public void onPermissionRequest(final PermissionRequest request) {
+				runOnUiThread(() -> {
+					if (request == null) {
+						return;
+					}
+
+					boolean wantsVideo = false;
+					String[] resources = request.getResources();
+
+					if (resources != null) {
+						for (String resource : resources) {
+							if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) {
+								wantsVideo = true;
+							}
+						}
+					}
+
+					if (!wantsVideo) {
+						request.deny();
+						return;
+					}
+
+					Uri originUri = request.getOrigin();
+					String origin = originUri != null
+						? originUri.getScheme() + "://" + originUri.getHost()
+						: "";
+
+					if (!isAllowedOrigin(origin)) {
+						request.deny();
+						return;
+					}
+
+					if (Build.VERSION.SDK_INT >= 23
+						&& checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+						if (pendingCameraRequest != null) {
+							try {
+								pendingCameraRequest.deny();
+							} catch (Exception error) {
+								// نادیده
+							}
+						}
+
+						pendingCameraRequest = request;
+						requestPermissions(new String[] { Manifest.permission.CAMERA }, CAMERA_PERMISSION_REQUEST);
+						return;
+					}
+
+					request.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE });
+				});
+			}
+
 			@Override
 			public void onProgressChanged(WebView view, int newProgress) {
 				progress.setVisibility(newProgress >= 100 ? View.GONE : View.VISIBLE);
@@ -659,6 +724,33 @@ public class MainActivity extends Activity {
 			new HashMap<String, String>(),
 			new ByteArrayInputStream(new byte[0])
 		);
+	}
+
+	@Override
+	public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+		if (requestCode == CAMERA_PERMISSION_REQUEST) {
+			PermissionRequest pending = pendingCameraRequest;
+			pendingCameraRequest = null;
+
+			if (pending != null) {
+				boolean granted = grantResults != null && grantResults.length > 0
+					&& grantResults[0] == PackageManager.PERMISSION_GRANTED;
+
+				try {
+					if (granted) {
+						pending.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE });
+					} else {
+						pending.deny();
+					}
+				} catch (Exception error) {
+					// نادیده
+				}
+			}
+
+			return;
+		}
+
+		super.onRequestPermissionsResult(requestCode, permissions, grantResults);
 	}
 
 	@Override
